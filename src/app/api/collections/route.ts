@@ -1,59 +1,36 @@
-import { auth } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { CollectionCreateSchema } from "@/lib/validations";
-import { NextRequest, NextResponse } from "next/server";
+import { jsonError, parseBody, requireUserId } from "@/lib/api";
 
-export async function GET(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export async function GET() {
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
   const collections = await prisma.collection.findMany({
-    where: { userId: session.user.id },
+    where: { userId },
     orderBy: { createdAt: "desc" },
-    include: {
-      _count: {
-        select: { items: true }
-      }
-    }
+    include: { _count: { select: { items: true } } },
   });
 
   return NextResponse.json(collections);
 }
 
 export async function POST(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const validated = CollectionCreateSchema.safeParse(body);
-  if (!validated.success) {
-    return NextResponse.json(
-      { error: "Validation failed", details: validated.error.flatten() },
-      { status: 400 }
-    );
-  }
+  const data = await parseBody(request, CollectionCreateSchema);
+  if (data instanceof NextResponse) return data;
 
   try {
     const collection = await prisma.collection.create({
-      data: {
-        ...validated.data,
-        userId: session.user.id,
-      },
+      data: { ...data, description: data.description || null, userId },
+      include: { _count: { select: { items: true } } },
     });
-
-    return NextResponse.json(collection);
+    return NextResponse.json(collection, { status: 201 });
   } catch (error) {
     console.error("Failed to create collection:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    return jsonError("Could not create the list", 500);
   }
 }

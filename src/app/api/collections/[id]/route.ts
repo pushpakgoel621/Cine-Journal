@@ -1,110 +1,69 @@
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/db";
-import { CollectionUpdateSchema } from "@/lib/validations";
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { auth } from "@/lib/auth";
+import { CollectionUpdateSchema } from "@/lib/validations";
+import { jsonError, parseBody, requireUserId } from "@/lib/api";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
+// Fields of a watch log that are safe to show to other people (no review text).
+const PUBLIC_LOG_FIELDS = {
+  id: true,
+  title: true,
+  posterUrl: true,
+  genre: true,
+  genres: true,
+  rating: true,
+  watchStatus: true,
+  watchedAt: true,
+} as const;
+
 export async function GET(_request: NextRequest, { params }: RouteParams) {
   const { id } = await params;
+  const session = await auth();
 
   const collection = await prisma.collection.findUnique({
     where: { id },
     include: {
-      user: {
-        select: { displayName: true, username: true, image: true }
-      },
+      user: { select: { displayName: true, username: true, image: true } },
       items: {
-        orderBy: { order: "asc" },
-        include: {
-          watchLog: true
-        }
-      }
-    }
+        orderBy: [{ order: "asc" }, { id: "asc" }],
+        include: { watchLog: { select: PUBLIC_LOG_FIELDS } },
+      },
+    },
   });
 
-  if (!collection) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  // If private, ensure user owns it
-  if (!collection.isPublic) {
-    const session = await auth();
-    if (session?.user?.id !== collection.userId) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+  const isOwner = !!collection && session?.user?.id === collection.userId;
+  // Private lists answer 404 to everyone but their owner.
+  if (!collection || (!collection.isPublic && !isOwner)) {
+    return jsonError("Not found", 404);
   }
 
   return NextResponse.json(collection);
 }
 
 export async function PUT(request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
   const { id } = await params;
+  const existing = await prisma.collection.findFirst({ where: { id, userId } });
+  if (!existing) return jsonError("Not found", 404);
 
-  const existing = await prisma.collection.findUnique({
-    where: { id },
-  });
+  const data = await parseBody(request, CollectionUpdateSchema);
+  if (data instanceof NextResponse) return data;
 
-  if (!existing) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  if (existing.userId !== session.user.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const validated = CollectionUpdateSchema.safeParse(body);
-  if (!validated.success) {
-    return NextResponse.json(
-      { error: "Validation failed", details: validated.error.flatten() },
-      { status: 400 }
-    );
-  }
-
-  const updated = await prisma.collection.update({
-    where: { id },
-    data: validated.data,
-  });
-
+  const updated = await prisma.collection.update({ where: { id }, data });
   return NextResponse.json(updated);
 }
 
-export async function DELETE(
-  _request: NextRequest,
-  { params }: RouteParams
-) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export async function DELETE(_request: NextRequest, { params }: RouteParams) {
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
-  const { id } = await params;
-
-  const existing = await prisma.collection.findUnique({
-    where: { id },
+  const { count } = await prisma.collection.deleteMany({
+    where: { id: (await params).id, userId },
   });
-
-  if (!existing) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  if (existing.userId !== session.user.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  await prisma.collection.delete({ where: { id } });
-
+  if (count === 0) return jsonError("Not found", 404);
   return NextResponse.json({ success: true });
 }

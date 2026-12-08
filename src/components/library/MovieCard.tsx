@@ -1,141 +1,139 @@
 "use client";
 
 import { useState } from "react";
+import Poster from "@/components/Poster";
+import Icon from "@/components/Icon";
+import { Stars } from "@/components/StarRating";
 
-interface MovieCardProps {
+export interface MovieCardData {
   id: string;
-  tmdbId: number | null;
   title: string;
   posterUrl: string | null;
-  rating: number | null;
-  emotions: string[];
-  platform: string | null;
-  watchedAt: string | null;
   genre: string | null;
-  reviewText: string | null;
+  genres?: string[];
+  rating: number | null;
   watchStatus: "WATCHED" | "TO_WATCH";
-  onEdit?: () => void;
-  onDelete?: () => void;
-  onAddToList?: () => void;
+  watchedAt: string | null;
+  emotions?: string[];
+  platform?: string | null;
+  reviewText?: string | null;
 }
 
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+}
+
+/**
+ * Poster card. Selecting the poster turns it over to show the journal details;
+ * edit, add-to-list and delete sit on the front so they're easy to find.
+ */
 export default function MovieCard({
-  // Desctructure all but keep in an object so we can pass it easily if needed, or just keep individual args
-  id,
-  title,
-  posterUrl,
-  rating,
-  emotions,
-  platform,
-  watchedAt,
-  genre,
-  watchStatus,
+  log,
   onEdit,
   onDelete,
   onAddToList,
-}: MovieCardProps) {
+  deleteLabel = "Delete",
+  priority = false,
+}: {
+  log: MovieCardData;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  onAddToList?: () => void;
+  /** Name of the delete action, e.g. "Remove from list". */
+  deleteLabel?: string;
+  priority?: boolean;
+}) {
   const [isFlipped, setIsFlipped] = useState(false);
+  const genres = log.genres?.length ? log.genres : log.genre ? [log.genre] : [];
+  const hasActions = !!(onEdit || onDelete || onAddToList);
 
   return (
-    <div
-      className={`movie-card ${isFlipped ? "movie-card-flipped" : ""}`}
-      onClick={() => setIsFlipped(!isFlipped)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          setIsFlipped(!isFlipped);
-        }
-      }}
-    >
+    <article className={`movie-card ${isFlipped ? "is-flipped" : ""}`}>
       <div className="movie-card-inner">
-        {/* Front: Poster */}
-        <div className="movie-card-front">
-          {posterUrl ? (
-            <img src={posterUrl} alt={title} className="movie-card-poster" />
-          ) : (
-            <div className="movie-card-no-poster">
-              <span className="movie-card-emoji">🎬</span>
-              <span className="movie-card-no-poster-title">{title}</span>
-            </div>
-          )}
-          {watchStatus === "TO_WATCH" && (
-            <span className="movie-card-badge">To Watch</span>
-          )}
-          {rating && (
-            <div className="movie-card-rating-badge">
-              ★ {rating}
-            </div>
-          )}
-        </div>
-
-        {/* Back: Details */}
-        <div className="movie-card-back">
-          <h3 className="movie-card-back-title">{title}</h3>
-
-          {rating && (
-            <div className="movie-card-stars">
-              {[1, 2, 3, 4, 5].map((star) => (
-                <span
-                  key={star}
-                  className={star <= rating ? "star-active" : "star-inactive"}
-                >
-                  ★
-                </span>
-              ))}
-            </div>
-          )}
-
-          {genre && <span className="movie-card-detail">{genre}</span>}
-
-          {emotions.length > 0 && (
-            <div className="movie-card-emotions">
-              {emotions.slice(0, 3).map((e) => (
-                <span key={e} className="movie-card-emotion-tag">
-                  {e}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {platform && (
-            <span className="movie-card-detail">📺 {platform}</span>
-          )}
-
-          {watchedAt && (
-            <span className="movie-card-detail">
-              📅 {new Date(watchedAt).toLocaleDateString()}
+        <div className="movie-card-face movie-card-front" inert={isFlipped}>
+          <button
+            type="button"
+            className="movie-card-flip"
+            onClick={() => setIsFlipped(true)}
+            aria-label={`${log.title}: show details`}
+          >
+            <span className="poster-frame">
+              <span className="poster">
+                <Poster src={log.posterUrl} title={log.title} priority={priority} />
+                {log.watchStatus === "TO_WATCH" && <span className="poster-badge">To watch</span>}
+                {log.rating != null && (
+                  <span className="poster-rating">
+                    <span aria-hidden="true">★</span> {log.rating}
+                  </span>
+                )}
+              </span>
             </span>
-          )}
-
-          <div className="movie-card-actions" onClick={(e) => e.stopPropagation()}>
-            {onAddToList && (
-              <button 
-                className="icon-btn list-btn" 
-                onClick={(e) => { e.stopPropagation(); onAddToList(); }}
-                title="Add to List"
-              >
-                📋
-              </button>
-            )}
-            {onEdit && (
-              <button className="icon-btn edit-btn" onClick={(e) => { e.stopPropagation(); onEdit(); }} title="Edit Entry">
-                ✏️
-              </button>
-            )}
-            {onDelete && (
-              <button className="icon-btn delete-btn" onClick={() => {
-                if (window.confirm("Are you sure you want to delete this entry?")) {
-                  onDelete();
-                }
-              }} title="Delete Entry">
-                🗑️
-              </button>
+          </button>
+          <div className="movie-card-caption">
+            <span className="movie-card-title">{log.title}</span>
+            {log.rating != null ? (
+              <Stars rating={log.rating} className="movie-card-stars" />
+            ) : (
+              <span className="movie-card-sub">
+                {log.watchStatus === "TO_WATCH" ? "On your watchlist" : "Not rated"}
+              </span>
             )}
           </div>
         </div>
+
+        <div className="movie-card-face movie-card-back" inert={!isFlipped}>
+          <h3 className="movie-card-back-title">{log.title}</h3>
+          {log.rating != null && <Stars rating={log.rating} />}
+          <dl className="movie-card-details">
+            {genres.length > 0 && (
+              <div>
+                <dt>Genre</dt>
+                <dd>{genres.slice(0, 3).join(", ")}</dd>
+              </div>
+            )}
+            {log.watchedAt && (
+              <div>
+                <dt>Seen</dt>
+                <dd>{formatDate(log.watchedAt)}</dd>
+              </div>
+            )}
+            {log.platform && (
+              <div>
+                <dt>Where</dt>
+                <dd>{log.platform}</dd>
+              </div>
+            )}
+          </dl>
+          {log.emotions && log.emotions.length > 0 && (
+            <p className="movie-card-feelings">Felt {log.emotions.slice(0, 4).join(" · ").toLowerCase()}</p>
+          )}
+          {log.reviewText && <p className="movie-card-review">{log.reviewText}</p>}
+          <button type="button" className="btn btn-ghost btn-sm movie-card-back-btn" onClick={() => setIsFlipped(false)}>
+            <Icon name="flip" size={16} />
+            Back to poster
+          </button>
+        </div>
       </div>
-    </div>
+
+      {hasActions && !isFlipped && (
+        <div className="movie-card-actions">
+          {onAddToList && (
+            <button type="button" className="icon-btn" onClick={onAddToList} aria-label={`Add ${log.title} to a list`} title="Add to a list">
+              <Icon name="listAdd" size={18} />
+            </button>
+          )}
+          {onEdit && (
+            <button type="button" className="icon-btn" onClick={onEdit} aria-label={`Edit ${log.title}`} title="Edit">
+              <Icon name="edit" size={18} />
+            </button>
+          )}
+          {onDelete && (
+            <button type="button" className="icon-btn icon-btn-danger" onClick={onDelete} aria-label={`${deleteLabel}: ${log.title}`} title={deleteLabel}>
+              <Icon name="trash" size={18} />
+            </button>
+          )}
+        </div>
+      )}
+    </article>
   );
 }

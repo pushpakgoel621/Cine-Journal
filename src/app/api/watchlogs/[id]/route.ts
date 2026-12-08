@@ -1,108 +1,66 @@
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/db";
-import { WatchLogUpdateSchema } from "@/lib/validations";
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { Prisma } from "@/generated/prisma/client";
+import { WatchLogUpdateSchema } from "@/lib/validations";
+import { jsonError, parseBody, requireUserId } from "@/lib/api";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
+// Another user's entry answers 404, so ids can't be probed for existence.
+async function findOwned(id: string, userId: string) {
+  return prisma.watchLog.findFirst({ where: { id, userId } });
+}
+
 export async function GET(_request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
-  const { id } = await params;
-
-  const watchLog = await prisma.watchLog.findUnique({
-    where: { id },
-  });
-
-  if (!watchLog) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  if (watchLog.userId !== session.user.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
+  const watchLog = await findOwned((await params).id, userId);
+  if (!watchLog) return jsonError("Not found", 404);
   return NextResponse.json(watchLog);
 }
 
 export async function PUT(request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
   const { id } = await params;
+  const existing = await findOwned(id, userId);
+  if (!existing) return jsonError("Not found", 404);
 
-  const existing = await prisma.watchLog.findUnique({
-    where: { id },
-  });
+  const data = await parseBody(request, WatchLogUpdateSchema);
+  if (data instanceof NextResponse) return data;
 
-  if (!existing) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  const { watchedAt, genres, ...rest } = data;
+  const update: Prisma.WatchLogUpdateInput = { ...rest };
+
+  if (genres) {
+    update.genres = genres;
+    update.genre = genres[0] ?? null;
   }
 
-  if (existing.userId !== session.user.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const status = data.watchStatus ?? existing.watchStatus;
+  if (status === "TO_WATCH") {
+    // Unwatched films have no watch date or rating.
+    update.watchedAt = null;
+    update.rating = null;
+  } else if (watchedAt) {
+    update.watchedAt = new Date(watchedAt);
+  } else if (!existing.watchedAt) {
+    update.watchedAt = new Date();
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON body" },
-      { status: 400 }
-    );
-  }
-
-  const validated = WatchLogUpdateSchema.safeParse(body);
-  if (!validated.success) {
-    return NextResponse.json(
-      { error: "Validation failed", details: validated.error.flatten() },
-      { status: 400 }
-    );
-  }
-
-  const updateData = { ...validated.data } as Record<string, unknown>;
-  if (validated.data.watchedAt) {
-    updateData.watchedAt = new Date(validated.data.watchedAt);
-  }
-
-  const updated = await prisma.watchLog.update({
-    where: { id },
-    data: updateData,
-  });
-
+  const updated = await prisma.watchLog.update({ where: { id }, data: update });
   return NextResponse.json(updated);
 }
 
-export async function DELETE(
-  _request: NextRequest,
-  { params }: RouteParams
-) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+export async function DELETE(_request: NextRequest, { params }: RouteParams) {
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
-  const { id } = await params;
-
-  const existing = await prisma.watchLog.findUnique({
-    where: { id },
+  const { count } = await prisma.watchLog.deleteMany({
+    where: { id: (await params).id, userId },
   });
-
-  if (!existing) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
-  }
-
-  if (existing.userId !== session.user.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  await prisma.watchLog.delete({ where: { id } });
-
+  if (count === 0) return jsonError("Not found", 404);
   return NextResponse.json({ success: true });
 }

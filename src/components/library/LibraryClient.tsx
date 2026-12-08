@@ -1,324 +1,426 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import MovieCard from "@/components/library/MovieCard";
 import { GridSkeleton } from "@/components/Skeleton";
-import AddEntryForm, { WatchLogData } from "@/components/logging/AddEntryForm";
+import Modal from "@/components/Modal";
+import Icon from "@/components/Icon";
 import { useToast } from "@/components/Toast";
+import { useEntryDialog } from "@/components/logging/EntryDialogProvider";
+import { DEFAULT_EMOTIONS, GENRES, PLATFORMS, toFormData, type WatchLogDTO } from "@/lib/constants";
 
-interface WatchLog {
-  id: string;
-  tmdbId: number | null;
-  title: string;
-  posterUrl: string | null;
-  rating: number | null;
-  emotions: string[];
-  platform: string | null;
-  watchedAt: string | null;
-  genre: string | null;
-  reviewText: string | null;
-  watchStatus: "WATCHED" | "TO_WATCH";
+type SortField = "createdAt" | "watchedAt" | "rating" | "title";
+
+const SORT_LABELS: Record<SortField, string> = {
+  createdAt: "Date added",
+  watchedAt: "Date watched",
+  rating: "Rating",
+  title: "Title",
+};
+
+const ORDER_LABELS: Record<SortField, { desc: string; asc: string }> = {
+  createdAt: { desc: "Newest first", asc: "Oldest first" },
+  watchedAt: { desc: "Most recent first", asc: "Earliest first" },
+  rating: { desc: "Highest first", asc: "Lowest first" },
+  title: { asc: "A to Z", desc: "Z to A" },
+};
+
+const FILTER_KEYS = ["q", "status", "genre", "emotion", "platform"] as const;
+type FilterKey = (typeof FILTER_KEYS)[number];
+
+const FILTER_NAMES: Record<FilterKey, string> = {
+  q: "Title",
+  status: "Status",
+  genre: "Genre",
+  emotion: "Feeling",
+  platform: "Where",
+};
+
+interface PageData {
+  key: string;
+  logs: WatchLogDTO[];
+  nextCursor: string | null;
+  total: number;
 }
 
-const PLATFORMS = [
-  "Theater", "Netflix", "Prime Video", "Disney+",
-  "HBO Max", "Apple TV+", "Hulu", "YouTube", "Local Media", "Other",
-];
-
-const EMOTIONS = [
-  "Nostalgic", "Thrilled", "Tearjerker", "Heartwarming", "Mind-bending",
-  "Suspenseful", "Comforting", "Disturbing", "Inspiring", "Hilarious",
-];
-
-export default function LibraryClient({ collections = [] }: { collections?: { id: string; title: string }[] }) {
-  const [logs, setLogs] = useState<WatchLog[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [editingLog, setEditingLog] = useState<WatchLogData | null>(null);
-  const [toListLogId, setToListLogId] = useState<string | null>(null);
+export default function LibraryClient({
+  collections,
+  customTags,
+}: {
+  collections: { id: string; title: string }[];
+  customTags: string[];
+}) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { addToast } = useToast();
+  const { openEntryDialog } = useEntryDialog();
 
-  // Filters
-  const [status, setStatus] = useState("");
-  const [genre, setGenre] = useState("");
-  const [emotion, setEmotion] = useState("");
-  const [platform, setPlatform] = useState("");
-  const [sortBy, setSortBy] = useState("createdAt");
-  const [sortOrder, setSortOrder] = useState("desc");
+  // Filters live in the URL, so they survive refreshes and can be shared.
+  const filters = useMemo(() => {
+    const get = (k: string) => searchParams.get(k) ?? "";
+    const sort = (Object.keys(SORT_LABELS) as SortField[]).includes(get("sort") as SortField)
+      ? (get("sort") as SortField)
+      : "createdAt";
+    const order = get("order") === "asc" || get("order") === "desc"
+      ? (get("order") as "asc" | "desc")
+      : sort === "title" ? "asc" : "desc";
+    return {
+      q: get("q"),
+      status: get("status"),
+      genre: get("genre"),
+      emotion: get("emotion"),
+      platform: get("platform"),
+      sort,
+      order,
+    };
+  }, [searchParams]);
+
+  const [reloadToken, setReloadToken] = useState(0);
+  const [page, setPage] = useState<PageData | null>(null);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [listTarget, setListTarget] = useState<WatchLogDTO | null>(null);
+  const [hiddenIds, setHiddenIds] = useState<Set<string>>(new Set());
+  const [searchText, setSearchText] = useState(filters.q);
   const [showFilters, setShowFilters] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
 
-  const observerRef = useRef<HTMLDivElement>(null);
+  const apiQuery = useMemo(() => {
+    const params = new URLSearchParams();
+    for (const key of FILTER_KEYS) if (filters[key]) params.set(key, filters[key]);
+    params.set("sortBy", filters.sort);
+    params.set("sortOrder", filters.order);
+    params.set("limit", "24");
+    return params.toString();
+  }, [filters]);
+  const pageKey = `${apiQuery}#${reloadToken}`;
+  const isLoading = page?.key !== pageKey;
 
-  const fetchLogs = useCallback(
-    async (cursor?: string) => {
-      const params = new URLSearchParams();
-      if (cursor) params.set("cursor", cursor);
-      if (status) params.set("status", status);
-      if (genre) params.set("genre", genre);
-      if (emotion) params.set("emotion", emotion);
-      if (platform) params.set("platform", platform);
-      params.set("sortBy", sortBy);
-      params.set("sortOrder", sortOrder);
-      params.set("limit", "20");
-
-      const res = await fetch(`/api/watchlogs?${params}`);
-      if (!res.ok) return { data: [], nextCursor: null };
-      return res.json();
+  const setParams = useCallback(
+    (updates: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams.toString());
+      for (const [key, value] of Object.entries(updates)) {
+        if (value) params.set(key, value);
+        else params.delete(key);
+      }
+      const qs = params.toString();
+      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [status, genre, emotion, platform, sortBy, sortOrder]
+    [pathname, router, searchParams]
   );
 
-  // Initial fetch + refetch on filter change
+  // Title search waits until typing pauses.
   useEffect(() => {
-    setIsLoading(true);
-    setLogs([]);
-    setNextCursor(null);
+    if (searchText === filters.q) return;
+    const timer = setTimeout(() => setParams({ q: searchText.trim() || null }), 350);
+    return () => clearTimeout(timer);
+  }, [searchText, filters.q, setParams]);
 
-    fetchLogs().then((result) => {
-      setLogs(result.data || []);
-      setNextCursor(result.nextCursor);
-      setIsLoading(false);
-    });
-  }, [fetchLogs]);
-
-  // Infinite scroll via Intersection Observer
   useEffect(() => {
-    if (!nextCursor || isLoadingMore) return;
+    const controller = new AbortController();
+    fetch(`/api/watchlogs?${apiQuery}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
+      .then((result) =>
+        setPage({ key: pageKey, logs: result.data, nextCursor: result.nextCursor, total: result.total ?? 0 })
+      )
+      .catch((error) => {
+        if (error.name === "AbortError") return;
+        setPage({ key: pageKey, logs: [], nextCursor: null, total: 0 });
+        addToast("Couldn't load your library", "error");
+      });
+    return () => controller.abort();
+  }, [apiQuery, pageKey, addToast]);
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && nextCursor) {
-          setIsLoadingMore(true);
-          fetchLogs(nextCursor).then((result) => {
-            setLogs((prev) => [...prev, ...(result.data || [])]);
-            setNextCursor(result.nextCursor);
-            setIsLoadingMore(false);
-          });
+  const loadMore = useCallback(async () => {
+    if (!page?.nextCursor || isLoadingMore) return;
+    setIsLoadingMore(true);
+    try {
+      const res = await fetch(`/api/watchlogs?${apiQuery}&cursor=${page.nextCursor}`);
+      if (!res.ok) throw new Error();
+      const result = await res.json();
+      setPage((prev) =>
+        prev && prev.key === pageKey
+          ? { ...prev, logs: [...prev.logs, ...result.data], nextCursor: result.nextCursor }
+          : prev
+      );
+    } catch {
+      addToast("Couldn't load more films", "error");
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [page, isLoadingMore, apiQuery, pageKey, addToast]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !page?.nextCursor) return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) loadMore();
+    }, { rootMargin: "400px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [page?.nextCursor, loadMore]);
+
+  const reload = () => setReloadToken((t) => t + 1);
+
+  // Deleting hides the card at once and offers Undo; the request is only sent
+  // once the undo window has passed.
+  const handleDelete = (log: WatchLogDTO) => {
+    setHiddenIds((prev) => new Set(prev).add(log.id));
+    const restore = () =>
+      setHiddenIds((prev) => {
+        const next = new Set(prev);
+        next.delete(log.id);
+        return next;
+      });
+    addToast(`“${log.title}” deleted`, "info", {
+      duration: 6000,
+      action: { label: "Undo", onClick: restore },
+      onExpire: async () => {
+        try {
+          const res = await fetch(`/api/watchlogs/${log.id}`, { method: "DELETE" });
+          if (!res.ok && res.status !== 404) throw new Error();
+          setPage((prev) =>
+            prev ? { ...prev, logs: prev.logs.filter((l) => l.id !== log.id), total: prev.total - 1 } : prev
+          );
+          restore();
+          router.refresh();
+        } catch {
+          restore();
+          addToast(`Couldn't delete “${log.title}”`, "error");
         }
       },
-      { threshold: 0.1 }
-    );
-
-    const el = observerRef.current;
-    if (el) observer.observe(el);
-    return () => {
-      if (el) observer.unobserve(el);
-    };
-  }, [nextCursor, isLoadingMore, fetchLogs]);
-
-  const handleDelete = async (id: string) => {
-    try {
-      const res = await fetch(`/api/watchlogs/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete");
-      setLogs((prev) => prev.filter((log) => log.id !== id));
-      addToast("Entry deleted successfully", "success");
-    } catch {
-      addToast("Failed to delete entry", "error");
-    }
-  };
-
-  const handleEditSuccess = () => {
-    setEditingLog(null);
-    fetchLogs().then((result) => {
-      setLogs(result.data || []);
-      setNextCursor(result.nextCursor);
     });
   };
 
-  const handleAddToList = async (collectionId: string) => {
-    if (!toListLogId) return;
+  const handleAddToList = async (collection: { id: string; title: string }) => {
+    if (!listTarget) return;
+    const log = listTarget;
+    setListTarget(null);
     try {
-      const res = await fetch(`/api/collections/${collectionId}/items`, {
+      const res = await fetch(`/api/collections/${collection.id}/items`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ watchLogId: toListLogId })
+        body: JSON.stringify({ watchLogId: log.id }),
       });
       if (res.status === 409) {
-        addToast("Movie is already in this list", "error");
+        addToast(`Already in “${collection.title}”`, "info");
       } else if (!res.ok) {
-        throw new Error("Failed to add to list");
+        throw new Error();
       } else {
-        addToast("Added to list successfully!", "success");
+        addToast(`Added to “${collection.title}”`, "success");
       }
     } catch {
-      addToast("Failed to add to list", "error");
-    } finally {
-      setToListLogId(null);
+      addToast("Couldn't add to the list", "error");
     }
   };
+
+  const emotions = [...new Set([...DEFAULT_EMOTIONS, ...customTags])];
+  const activeFilters = FILTER_KEYS.filter((k) => filters[k]);
+  const visibleLogs = page && !isLoading ? page.logs.filter((l) => !hiddenIds.has(l.id)) : [];
+  const total = page && !isLoading ? page.total - hiddenIds.size : 0;
+  const filterLabel = (key: FilterKey) =>
+    key === "status" ? (filters.status === "WATCHED" ? "Watched" : "To watch") : filters[key];
 
   return (
     <div className="library">
-      <header className="library-header">
-        <div className="library-header-row">
-          <div>
-            <h1>Your Library 📚</h1>
-            <p className="library-subtitle">
-              {logs.length} {logs.length === 1 ? "movie" : "movies"}
-            </p>
+      <header className="page-header page-header-row">
+        <div>
+          <h1>Library</h1>
+          <p className="page-subtitle" aria-live="polite">
+            {isLoading ? "Loading…" : `${total} ${total === 1 ? "film" : "films"}${activeFilters.length ? " match" : ""}`}
+          </p>
+        </div>
+        <div className="library-toolbar">
+          <div className="search-field">
+            <Icon name="search" size={18} />
+            <label htmlFor="library-search" className="visually-hidden">
+              Search your library
+            </label>
+            <input
+              id="library-search"
+              type="search"
+              className="form-input"
+              placeholder="Search titles…"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+            />
           </div>
           <button
-            className="btn btn-secondary filter-toggle-btn"
-            onClick={() => setShowFilters(!showFilters)}
+            type="button"
+            className={`btn btn-secondary ${showFilters ? "is-active" : ""}`}
+            onClick={() => setShowFilters((v) => !v)}
+            aria-expanded={showFilters}
+            aria-controls="library-filters"
           >
-            {showFilters ? "Hide Filters" : "🔍 Filters"}
+            <Icon name="filter" size={18} />
+            Filters{activeFilters.filter((k) => k !== "q").length ? ` (${activeFilters.filter((k) => k !== "q").length})` : ""}
           </button>
         </div>
       </header>
 
-      {/* Filters + Sort */}
       {showFilters && (
-        <div className="filter-panel">
-          <div className="filter-row">
-            <div className="filter-group">
-              <label>Status</label>
-              <select value={status} onChange={(e) => setStatus(e.target.value)} className="form-select">
-                <option value="">All</option>
-                <option value="WATCHED">Watched</option>
-                <option value="TO_WATCH">To Watch</option>
-              </select>
-            </div>
-            <div className="filter-group">
-              <label>Platform</label>
-              <select value={platform} onChange={(e) => setPlatform(e.target.value)} className="form-select">
-                <option value="">All</option>
-                {PLATFORMS.map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-            </div>
-            <div className="filter-group">
-              <label>Emotion</label>
-              <select value={emotion} onChange={(e) => setEmotion(e.target.value)} className="form-select">
-                <option value="">All</option>
-                {EMOTIONS.map((e) => (
-                  <option key={e} value={e}>{e}</option>
-                ))}
-              </select>
-            </div>
+        <div id="library-filters" className="filter-panel">
+          <div className="filter-group">
+            <label htmlFor="f-status">Status</label>
+            <select id="f-status" className="form-select" value={filters.status} onChange={(e) => setParams({ status: e.target.value || null })}>
+              <option value="">All</option>
+              <option value="WATCHED">Watched</option>
+              <option value="TO_WATCH">To watch</option>
+            </select>
           </div>
-          <div className="filter-row">
-            <div className="filter-group">
-              <label>Sort by</label>
-              <select value={sortBy} onChange={(e) => setSortBy(e.target.value)} className="form-select">
-                <option value="createdAt">Date Added</option>
-                <option value="watchedAt">Date Watched</option>
-                <option value="rating">Rating</option>
-                <option value="title">Title</option>
-              </select>
-            </div>
-            <div className="filter-group">
-              <label>Order</label>
-              <select value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="form-select">
-                <option value="desc">Newest First</option>
-                <option value="asc">Oldest First</option>
-              </select>
-            </div>
-            <div className="filter-group filter-actions-group">
-              <button
-                className="btn btn-secondary"
-                onClick={() => {
-                  setStatus("");
-                  setGenre("");
-                  setEmotion("");
-                  setPlatform("");
-                  setSortBy("createdAt");
-                  setSortOrder("desc");
-                }}
-              >
-                Clear All
-              </button>
-            </div>
+          <div className="filter-group">
+            <label htmlFor="f-genre">Genre</label>
+            <select id="f-genre" className="form-select" value={filters.genre} onChange={(e) => setParams({ genre: e.target.value || null })}>
+              <option value="">All</option>
+              {GENRES.map((g) => <option key={g} value={g}>{g}</option>)}
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-emotion">Feeling</label>
+            <select id="f-emotion" className="form-select" value={filters.emotion} onChange={(e) => setParams({ emotion: e.target.value || null })}>
+              <option value="">All</option>
+              {emotions.map((e) => <option key={e} value={e}>{e}</option>)}
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-platform">Where</label>
+            <select id="f-platform" className="form-select" value={filters.platform} onChange={(e) => setParams({ platform: e.target.value || null })}>
+              <option value="">Anywhere</option>
+              {PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-sort">Sort by</label>
+            <select
+              id="f-sort"
+              className="form-select"
+              value={filters.sort}
+              onChange={(e) => setParams({ sort: e.target.value === "createdAt" ? null : e.target.value, order: null })}
+            >
+              {(Object.keys(SORT_LABELS) as SortField[]).map((f) => <option key={f} value={f}>{SORT_LABELS[f]}</option>)}
+            </select>
+          </div>
+          <div className="filter-group">
+            <label htmlFor="f-order">Order</label>
+            <select id="f-order" className="form-select" value={filters.order} onChange={(e) => setParams({ order: e.target.value })}>
+              <option value="desc">{ORDER_LABELS[filters.sort].desc}</option>
+              <option value="asc">{ORDER_LABELS[filters.sort].asc}</option>
+            </select>
           </div>
         </div>
       )}
 
-      {/* Grid */}
+      {activeFilters.length > 0 && (
+        <div className="chip-row" aria-label="Active filters">
+          {activeFilters.map((key) => (
+            <button
+              key={key}
+              type="button"
+              className="chip"
+              onClick={() => {
+                if (key === "q") setSearchText("");
+                setParams({ [key]: null });
+              }}
+              aria-label={`Remove filter ${FILTER_NAMES[key]}: ${filterLabel(key)}`}
+            >
+              <span className="chip-label">{FILTER_NAMES[key]}:</span> {filterLabel(key)}
+              <Icon name="close" size={14} />
+            </button>
+          ))}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setSearchText("");
+              setParams(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])));
+            }}
+          >
+            Clear all
+          </button>
+        </div>
+      )}
+
       {isLoading ? (
         <GridSkeleton count={12} />
-      ) : logs.length > 0 ? (
+      ) : visibleLogs.length > 0 ? (
         <>
           <div className="movie-grid">
-            {logs.map((log) => (
+            {visibleLogs.map((log, i) => (
               <MovieCard
                 key={log.id}
-                id={log.id}
-                title={log.title}
-                posterUrl={log.posterUrl}
-                rating={log.rating}
-                emotions={log.emotions}
-                platform={log.platform}
-                watchedAt={log.watchedAt}
-                genre={log.genre}
-                reviewText={log.reviewText}
-                watchStatus={log.watchStatus}
-                tmdbId={log.tmdbId}
-                onEdit={() => setEditingLog(log)}
-                onDelete={() => handleDelete(log.id)}
-                onAddToList={() => setToListLogId(log.id)}
+                log={log}
+                priority={i < 6}
+                onEdit={() => openEntryDialog({ initialData: toFormData(log), onSaved: reload })}
+                onDelete={() => handleDelete(log)}
+                onAddToList={() => setListTarget(log)}
               />
             ))}
           </div>
-
-          {/* Infinite scroll sentinel */}
-          {nextCursor && (
-            <div ref={observerRef} className="load-more-sentinel">
-              {isLoadingMore && (
-                <div className="load-more-spinner">Loading more...</div>
+          {page?.nextCursor && (
+            <div ref={sentinelRef} className="load-more">
+              {isLoadingMore ? (
+                <span className="spinner" aria-label="Loading more" />
+              ) : (
+                <button type="button" className="btn btn-secondary" onClick={loadMore}>
+                  Load more
+                </button>
               )}
             </div>
           )}
         </>
       ) : (
         <div className="empty-state">
-          <p>
-            {status || genre || emotion || platform
-              ? "No movies match your filters."
-              : "Your library is empty. Start logging movies to see them here!"}
-          </p>
+          <Icon name={activeFilters.length ? "search" : "film"} size={32} />
+          {activeFilters.length ? (
+            <>
+              <p>No films match these filters.</p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setSearchText("");
+                  setParams(Object.fromEntries(FILTER_KEYS.map((k) => [k, null])));
+                }}
+              >
+                Clear filters
+              </button>
+            </>
+          ) : (
+            <>
+              <p>Your library is empty. Every film you log will appear here.</p>
+              <button type="button" className="btn btn-primary" onClick={() => openEntryDialog({ onSaved: reload })}>
+                <Icon name="plus" size={18} />
+                Log your first film
+              </button>
+            </>
+          )}
         </div>
       )}
 
-      {/* Edit Modal Overlay */}
-      {editingLog && (
-        <div className="fab-backdrop visible" onClick={() => setEditingLog(null)}>
-          <div className="fab-drawer open" onClick={(e) => e.stopPropagation()}>
-            <AddEntryForm 
-              initialData={editingLog}
-              onCancel={() => setEditingLog(null)}
-              onSuccess={handleEditSuccess}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Add To List Modal */}
-      {toListLogId && (
-        <div className="fab-backdrop visible" onClick={() => setToListLogId(null)}>
-          <div className="modal-content fade-in" onClick={(e) => e.stopPropagation()}>
-            <h3>Add to List</h3>
-            {collections.length === 0 ? (
-              <p>You haven't created any lists yet!</p>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem' }}>
-                {collections.map(c => (
-                  <button 
-                    key={c.id} 
-                    className="btn btn-secondary" 
-                    onClick={() => handleAddToList(c.id)}
-                    style={{ textAlign: 'left', display: 'block', width: '100%' }}
-                  >
-                    📋 {c.title}
+      {listTarget && (
+        <Modal title={`Add “${listTarget.title}” to a list`} onClose={() => setListTarget(null)} size="sm">
+          {collections.length === 0 ? (
+            <div className="modal-empty">
+              <p>You haven&apos;t made any lists yet.</p>
+              <Link href="/my-list" className="btn btn-primary">
+                Create a list
+              </Link>
+            </div>
+          ) : (
+            <ul className="choice-list">
+              {collections.map((c) => (
+                <li key={c.id}>
+                  <button type="button" className="choice-item" onClick={() => handleAddToList(c)}>
+                    <Icon name="list" size={18} />
+                    {c.title}
                   </button>
-                ))}
-              </div>
-            )}
-            <button className="btn btn-secondary" style={{ marginTop: '1rem', width: '100%' }} onClick={() => setToListLogId(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
       )}
     </div>
   );

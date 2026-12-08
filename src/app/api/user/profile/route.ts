@@ -1,48 +1,19 @@
-import { auth } from "@/lib/auth";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { ProfileUpdateSchema } from "@/lib/validations";
-import { NextRequest, NextResponse } from "next/server";
+import { isUniqueViolation, jsonError, parseBody, requireUserId } from "@/lib/api";
 
 export async function PUT(request: NextRequest) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const validated = ProfileUpdateSchema.safeParse(body);
-  if (!validated.success) {
-    return NextResponse.json(
-      { error: "Validation failed", details: validated.error.flatten() },
-      { status: 400 }
-    );
-  }
-
-  const { username, ...restData } = validated.data;
+  const data = await parseBody(request, ProfileUpdateSchema);
+  if (data instanceof NextResponse) return data;
 
   try {
-    if (username) {
-      const existingUser = await prisma.user.findUnique({
-        where: { username },
-      });
-
-      if (existingUser && existingUser.id !== session.user.id) {
-        return NextResponse.json(
-          { error: "Username is already taken" },
-          { status: 409 }
-        );
-      }
-    }
-
     const updatedUser = await prisma.user.update({
-      where: { id: session.user.id },
-      data: { ...restData, username },
+      where: { id: userId },
+      data,
       select: {
         id: true,
         displayName: true,
@@ -52,13 +23,11 @@ export async function PUT(request: NextRequest) {
         coverImage: true,
       },
     });
-
     return NextResponse.json(updatedUser);
   } catch (error) {
+    // The unique index decides; checking first would race with another request.
+    if (isUniqueViolation(error)) return jsonError("That username is already taken", 409);
     console.error("Profile update error:", error);
-    return NextResponse.json(
-      { error: "Internal Server Error" },
-      { status: 500 }
-    );
+    return jsonError("Could not update your profile", 500);
   }
 }

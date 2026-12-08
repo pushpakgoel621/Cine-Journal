@@ -1,28 +1,27 @@
 import { middlewareAuth as auth } from "@/lib/auth.config";
 import { NextResponse } from "next/server";
 
+// Pages that need a signed-in user. Each page and API route also checks the
+// session itself; this only redirects early, before any rendering.
+const PROTECTED_PAGES = ["/dashboard", "/library", "/my-list", "/profile"];
+const PROTECTED_API = ["/api/watchlogs", "/api/upload", "/api/user", "/api/tmdb"];
+const AUTH_PAGES = ["/login", "/signup"];
+
 export const proxy = auth((req) => {
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
   const isLoggedIn = !!req.auth;
 
-  // Protected routes
-  const protectedPaths = ["/dashboard", "/library"];
-  const isProtected = protectedPaths.some((p) => pathname.startsWith(p));
-  const isApiProtected = pathname.startsWith("/api/watchlogs");
-
-  if (isProtected && !isLoggedIn) {
+  if (!isLoggedIn && PROTECTED_PAGES.some((p) => pathname.startsWith(p))) {
     const loginUrl = new URL("/login", req.nextUrl.origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
+    loginUrl.searchParams.set("callbackUrl", pathname + search);
     return NextResponse.redirect(loginUrl);
   }
 
-  if (isApiProtected && !isLoggedIn) {
+  if (!isLoggedIn && PROTECTED_API.some((p) => pathname.startsWith(p))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Redirect logged-in users away from auth pages
-  const authPages = ["/login", "/signup"];
-  if (authPages.includes(pathname) && isLoggedIn) {
+  if (isLoggedIn && AUTH_PAGES.includes(pathname)) {
     return NextResponse.redirect(new URL("/dashboard", req.nextUrl.origin));
   }
 
@@ -33,7 +32,12 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/library/:path*",
+    "/my-list/:path*",
+    "/profile/:path*",
     "/api/watchlogs/:path*",
+    "/api/upload/:path*",
+    "/api/user/:path*",
+    "/api/tmdb/:path*",
     "/login",
     "/signup",
   ],

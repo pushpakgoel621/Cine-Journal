@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { THEMES } from "@/lib/constants";
 
 export const SignupSchema = z.object({
   displayName: z
     .string()
+    .trim()
     .min(2, "Name must be at least 2 characters")
-    .max(50, "Name must be at most 50 characters")
-    .trim(),
-  email: z.string().email("Please enter a valid email address").trim(),
+    .max(50, "Name must be at most 50 characters"),
+  email: z.string().trim().toLowerCase().pipe(z.email("Please enter a valid email address")),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")
@@ -15,62 +16,83 @@ export const SignupSchema = z.object({
 });
 
 export const LoginSchema = z.object({
-  email: z.string().email("Please enter a valid email address").trim(),
+  email: z.string().trim().toLowerCase().pipe(z.email("Please enter a valid email address")),
   password: z.string().min(1, "Password is required"),
 });
 
+const tag = z.string().trim().min(1).max(30);
+
 export const WatchLogCreateSchema = z.object({
-  tmdbId: z.number().int().optional(),
-  title: z.string().min(1, "Title is required").max(500),
-  posterUrl: z.string().url().optional().nullable(),
-  genre: z.string().optional().nullable(),
-  rating: z.number().min(0).max(5).optional().nullable(),
-  emotions: z.array(z.string()).default([]),
-  platform: z.string().optional().nullable(),
+  tmdbId: z.number().int().optional().nullable(),
+  title: z.string().trim().min(1, "Title is required").max(500),
+  posterUrl: z.url({ protocol: /^https$/ }).optional().nullable(),
+  genres: z.array(z.string().max(50)).max(10).default([]),
+  rating: z.number().min(0.5).max(5).multipleOf(0.5).optional().nullable(),
+  emotions: z.array(tag).max(20).default([]),
+  platform: z.string().max(50).optional().nullable(),
   reviewText: z.string().max(5000).optional().nullable(),
   watchStatus: z.enum(["WATCHED", "TO_WATCH"]).default("WATCHED"),
-  watchedAt: z.string().datetime().optional().nullable(),
+  watchedAt: z.iso.datetime().optional().nullable(),
 });
 
-export const WatchLogUpdateSchema = WatchLogCreateSchema.partial();
+// No defaults on update, so fields that were left out stay unchanged.
+export const WatchLogUpdateSchema = z.object({
+  tmdbId: z.number().int().optional().nullable(),
+  title: z.string().trim().min(1).max(500).optional(),
+  posterUrl: z.url({ protocol: /^https$/ }).optional().nullable(),
+  genres: z.array(z.string().max(50)).max(10).optional(),
+  rating: z.number().min(0.5).max(5).multipleOf(0.5).optional().nullable(),
+  emotions: z.array(tag).max(20).optional(),
+  platform: z.string().max(50).optional().nullable(),
+  reviewText: z.string().max(5000).optional().nullable(),
+  watchStatus: z.enum(["WATCHED", "TO_WATCH"]).optional(),
+  watchedAt: z.iso.datetime().optional().nullable(),
+});
 
 export const ProfileUpdateSchema = z.object({
   displayName: z
     .string()
+    .trim()
     .min(2, "Name must be at least 2 characters")
     .max(50, "Name must be at most 50 characters")
-    .trim()
     .optional(),
   username: z
     .string()
+    .trim()
+    .toLowerCase()
     .min(3, "Username must be at least 3 characters")
     .max(20, "Username must be at most 20 characters")
-    .regex(/^[a-zA-Z0-9_]+$/, "Username can only contain letters, numbers, and underscores")
-    .trim()
+    .regex(/^[a-z0-9_]+$/, "Username can only contain letters, numbers, and underscores")
     .optional()
     .nullable(),
-  image: z.string().url().optional().nullable(),
-  coverImage: z.string().url().optional().nullable(),
+  image: z.url({ protocol: /^https$/ }).optional().nullable(),
+  coverImage: z.url({ protocol: /^https$/ }).optional().nullable(),
+});
+
+export const PreferencesSchema = z.object({
+  theme: z.enum(THEMES).optional(),
+  customTags: z.array(tag).max(50).optional(),
 });
 
 export const CollectionCreateSchema = z.object({
-  title: z.string().min(1, "Title is required").max(100),
-  description: z.string().max(500).optional().nullable(),
+  title: z.string().trim().min(1, "Title is required").max(100),
+  description: z.string().trim().max(500).optional().nullable(),
   isPublic: z.boolean().default(true),
 });
 
-export const CollectionUpdateSchema = CollectionCreateSchema.partial();
+export const CollectionUpdateSchema = z.object({
+  title: z.string().trim().min(1).max(100).optional(),
+  description: z.string().trim().max(500).optional().nullable(),
+  isPublic: z.boolean().optional(),
+});
 
 export const CollectionItemSchema = z.object({
-  watchLogId: z.string().cuid("Invalid log ID"),
+  watchLogId: z.cuid("Invalid log ID"),
   order: z.number().int().min(1).optional().nullable(),
 });
 
-export type SignupInput = z.infer<typeof SignupSchema>;
-export type LoginInput = z.infer<typeof LoginSchema>;
-export type WatchLogCreateInput = z.infer<typeof WatchLogCreateSchema>;
-export type WatchLogUpdateInput = z.infer<typeof WatchLogUpdateSchema>;
-export type ProfileUpdateInput = z.infer<typeof ProfileUpdateSchema>;
-export type CollectionCreateInput = z.infer<typeof CollectionCreateSchema>;
-export type CollectionUpdateInput = z.infer<typeof CollectionUpdateSchema>;
-export type CollectionItemInput = z.infer<typeof CollectionItemSchema>;
+export const CollectionItemRemoveSchema = z.object({
+  watchLogId: z.cuid("Invalid log ID"),
+});
+
+export type Preferences = z.infer<typeof PreferencesSchema>;

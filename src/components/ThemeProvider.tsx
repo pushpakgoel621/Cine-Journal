@@ -1,14 +1,7 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  ReactNode,
-} from "react";
-
-type Theme = "classic-dark" | "retro" | "cyberpunk";
+import { createContext, useCallback, useContext, useState, ReactNode } from "react";
+import { THEME_COOKIE, type Theme } from "@/lib/constants";
 
 interface ThemeContextType {
   theme: Theme;
@@ -23,26 +16,23 @@ export function useTheme() {
   return ctx;
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>("classic-dark");
+// The server reads the theme cookie and renders <html data-theme>, so the
+// page never flashes the wrong theme while loading.
+export function ThemeProvider({ initialTheme, children }: { initialTheme: Theme; children: ReactNode }) {
+  const [theme, setThemeState] = useState<Theme>(initialTheme);
 
-  useEffect(() => {
-    const saved = localStorage.getItem("cinejournal-theme") as Theme | null;
-    if (saved && ["classic-dark", "retro", "cyberpunk"].includes(saved)) {
-      setThemeState(saved);
-      document.documentElement.setAttribute("data-theme", saved);
-    }
+  const setTheme = useCallback((next: Theme) => {
+    setThemeState(next);
+    document.documentElement.dataset.theme = next;
+    document.cookie = `${THEME_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+    // Also save it to the account, so it follows the user to other devices.
+    // Signed-out visitors get a 401, which is fine: the cookie still applies.
+    fetch("/api/user/preferences", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme: next }),
+    }).catch(() => {});
   }, []);
 
-  const setTheme = (newTheme: Theme) => {
-    setThemeState(newTheme);
-    localStorage.setItem("cinejournal-theme", newTheme);
-    document.documentElement.setAttribute("data-theme", newTheme);
-  };
-
-  return (
-    <ThemeContext.Provider value={{ theme, setTheme }}>
-      {children}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
 }

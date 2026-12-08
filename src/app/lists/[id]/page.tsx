@@ -1,0 +1,85 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import Avatar from "@/components/Avatar";
+import Icon from "@/components/Icon";
+import ListItemsClient from "@/components/collections/ListItemsClient";
+
+type Props = { params: Promise<{ id: string }> };
+
+async function getVisibleCollection(id: string) {
+  const [collection, session] = await Promise.all([
+    prisma.collection.findUnique({
+      where: { id },
+      include: {
+        user: { select: { displayName: true, username: true, image: true } },
+        items: {
+          orderBy: [{ order: "asc" }, { id: "asc" }],
+          // Only what's safe to show anyone: no review text.
+          select: {
+            watchLog: {
+              select: { id: true, title: true, posterUrl: true, genre: true, genres: true, rating: true, watchStatus: true, watchedAt: true },
+            },
+          },
+        },
+      },
+    }),
+    auth(),
+  ]);
+  const isOwner = !!collection && session?.user?.id === collection.userId;
+  if (!collection || (!collection.isPublic && !isOwner)) return null;
+  return { collection, isOwner };
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const result = await getVisibleCollection((await params).id);
+  if (!result) return { title: "List not found" };
+  const { collection } = result;
+  return {
+    title: `${collection.title} — a list by ${collection.user.displayName}`,
+    description: collection.description ?? `${collection.items.length} films`,
+  };
+}
+
+export default async function ListPage({ params }: Props) {
+  const result = await getVisibleCollection((await params).id);
+  if (!result) notFound();
+  const { collection, isOwner } = result;
+
+  return (
+    <div className="standalone-page">
+      <div className="standalone-inner">
+        <nav className="back-link">
+          <Link href={isOwner ? "/my-list" : collection.user.username ? `/u/${collection.user.username}` : "/"}>
+            <Icon name="arrowLeft" size={18} />
+            {isOwner ? "My Lists" : `${collection.user.displayName}'s profile`}
+          </Link>
+        </nav>
+
+        <header className="page-header page-header-ruled">
+          <p className="eyebrow">
+            {collection.isPublic ? "A list" : "A private list"} · {collection.items.length}{" "}
+            {collection.items.length === 1 ? "film" : "films"}
+          </p>
+          <h1>{collection.title}</h1>
+          {collection.description && <p className="page-subtitle">{collection.description}</p>}
+          <p className="list-owner">
+            <Avatar src={collection.user.image} name={collection.user.displayName} size="sm" />
+            Kept by {collection.user.displayName}
+          </p>
+        </header>
+
+        <ListItemsClient
+          collectionId={collection.id}
+          isOwner={isOwner}
+          items={collection.items.map((i) => ({
+            ...i.watchLog,
+            watchedAt: i.watchLog.watchedAt?.toISOString() ?? null,
+          }))}
+        />
+      </div>
+    </div>
+  );
+}

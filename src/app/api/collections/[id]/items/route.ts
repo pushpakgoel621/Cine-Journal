@@ -1,82 +1,64 @@
-import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/db";
-import { CollectionItemSchema } from "@/lib/validations";
 import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { CollectionItemRemoveSchema, CollectionItemSchema } from "@/lib/validations";
+import { isUniqueViolation, jsonError, parseBody, requireUserId } from "@/lib/api";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
+async function findOwnedCollection(id: string, userId: string) {
+  return prisma.collection.findFirst({ where: { id, userId }, select: { id: true } });
+}
+
 export async function POST(request: NextRequest, { params }: RouteParams) {
-  const session = await auth();
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
 
   const { id } = await params;
+  if (!(await findOwnedCollection(id, userId))) return jsonError("List not found", 404);
 
-  // Verify ownership of the collection
-  const collection = await prisma.collection.findUnique({
-    where: { id },
+  const data = await parseBody(request, CollectionItemSchema);
+  if (data instanceof NextResponse) return data;
+
+  const watchLog = await prisma.watchLog.findFirst({
+    where: { id: data.watchLogId, userId },
+    select: { id: true },
   });
-
-  if (!collection) {
-    return NextResponse.json({ error: "Collection not found" }, { status: 404 });
-  }
-  if (collection.userId !== session.user.id) {
-    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  }
-
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
-  }
-
-  const validated = CollectionItemSchema.safeParse(body);
-  if (!validated.success) {
-    return NextResponse.json(
-      { error: "Validation failed", details: validated.error.flatten() },
-      { status: 400 }
-    );
-  }
-
-  // Verify watchlog belongs to user
-  const watchLog = await prisma.watchLog.findUnique({
-    where: { id: validated.data.watchLogId }
-  });
-
-  if (!watchLog || watchLog.userId !== session.user.id) {
-    return NextResponse.json({ error: "Invalid watch log" }, { status: 400 });
-  }
+  if (!watchLog) return jsonError("Invalid watch log", 400);
 
   try {
-    // Determine order
-    let order = validated.data.order;
-    if (order === undefined || order === null) {
-      const maxItem = await prisma.collectionItem.findFirst({
+    let order = data.order;
+    if (order == null) {
+      const last = await prisma.collectionItem.aggregate({
         where: { collectionId: id },
-        orderBy: { order: 'desc' }
+        _max: { order: true },
       });
-      order = (maxItem?.order ?? 0) + 1;
+      order = (last._max.order ?? 0) + 1;
     }
 
     const item = await prisma.collectionItem.create({
-      data: {
-        collectionId: id,
-        watchLogId: validated.data.watchLogId,
-        order,
-      },
+      data: { collectionId: id, watchLogId: data.watchLogId, order },
     });
-
-    return NextResponse.json(item);
+    return NextResponse.json(item, { status: 201 });
   } catch (error) {
-    // Ignore unique constraint violation, meaning it's already in the list
-    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
-       return NextResponse.json({ error: "Already in collection" }, { status: 409 });
-    }
+    if (isUniqueViolation(error)) return jsonError("Already in this list", 409);
     console.error("Failed to add to collection:", error);
-    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+    return jsonError("Could not add to the list", 500);
   }
 }
 
-// Optional DELETE endpoint to remove an item could be added if needed
+export async function DELETE(request: NextRequest, { params }: RouteParams) {
+  const userId = await requireUserId();
+  if (userId instanceof NextResponse) return userId;
+
+  const { id } = await params;
+  if (!(await findOwnedCollection(id, userId))) return jsonError("List not found", 404);
+
+  const data = await parseBody(request, CollectionItemRemoveSchema);
+  if (data instanceof NextResponse) return data;
+
+  const { count } = await prisma.collectionItem.deleteMany({
+    where: { collectionId: id, watchLogId: data.watchLogId },
+  });
+  if (count === 0) return jsonError("Not in this list", 404);
+  return NextResponse.json({ success: true });
+}

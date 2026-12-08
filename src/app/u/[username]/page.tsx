@@ -1,172 +1,142 @@
-import { prisma } from "@/lib/db";
-import { notFound } from "next/navigation";
-import { Metadata } from "next";
+import type { Metadata } from "next";
 import Link from "next/link";
-import MovieCard from "@/components/library/MovieCard";
+import { notFound } from "next/navigation";
+import { prisma } from "@/lib/db";
+import { getUserStats } from "@/lib/stats";
+import { HALL_OF_FAME_MIN_RATING } from "@/lib/constants";
+import Avatar from "@/components/Avatar";
+import Poster from "@/components/Poster";
+import StatsRow from "@/components/StatsRow";
+import { Stars } from "@/components/StarRating";
 
-export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
-  const { username } = await params;
-  const user = await prisma.user.findUnique({
-    where: { username },
-    select: { displayName: true, image: true }
-  });
+type Props = { params: Promise<{ username: string }> };
 
-  if (!user) return { title: "User Not Found | CineJournal" };
-
-  return {
-    title: `${user.displayName} (@${username}) | CineJournal`,
-    description: `Check out ${user.displayName}'s movie journal & custom lists!`,
-    openGraph: {
-      title: `${user.displayName} (@${username})`,
-      description: `Check out ${user.displayName}'s movie journal & custom lists!`,
-      images: [user.image || "/default-avatar.png"],
-    }
-  };
-}
-
-export default async function PublicProfilePage({ params }: { params: Promise<{ username: string }> }) {
-  const { username } = await params;
-
-  const user = await prisma.user.findUnique({
-    where: { username },
-    include: {
-      _count: {
-        select: { watchLogs: { where: { watchStatus: "WATCHED" } } }
-      },
+async function getProfile(username: string) {
+  // Only public fields: never email, preferences or review text.
+  // Case-insensitive: usernames made before lowercasing was enforced may have capitals.
+  return prisma.user.findFirst({
+    where: { username: { equals: username, mode: "insensitive" } },
+    select: {
+      id: true,
+      displayName: true,
+      username: true,
+      image: true,
+      coverImage: true,
       collections: {
         where: { isPublic: true },
         orderBy: { createdAt: "desc" },
-        take: 3,
-        include: {
-          _count: { select: { items: true } }
-        }
+        select: { id: true, title: true, description: true, _count: { select: { items: true } } },
       },
       watchLogs: {
-        where: { watchStatus: "WATCHED" },
-        orderBy: { rating: "desc" },
-        take: 4,
-      }
-    }
+        where: { watchStatus: "WATCHED", rating: { gte: HALL_OF_FAME_MIN_RATING } },
+        orderBy: [{ rating: "desc" }, { watchedAt: { sort: "desc", nulls: "last" } }],
+        take: 10,
+        select: { id: true, title: true, posterUrl: true, rating: true },
+      },
+    },
   });
+}
 
-  if (!user) {
-    notFound();
-  }
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { username } = await params;
+  const user = await getProfile(username);
+  if (!user) return { title: "Profile not found" };
 
-  // Get Top Genre safely
-  const genreGroup = await prisma.watchLog.groupBy({
-    by: ["genre"],
-    where: { userId: user.id, genre: { not: null } },
-    _count: { genre: true },
-    orderBy: { _count: { genre: "desc" } },
-    take: 1,
-  });
-  const topGenre = genreGroup[0]?.genre || "N/A";
+  const description = `${user.displayName}'s film diary and lists on CineJournal.`;
+  return {
+    title: `${user.displayName} (@${user.username})`,
+    description,
+    openGraph: {
+      title: `${user.displayName} (@${user.username})`,
+      description,
+      ...(user.image ? { images: [user.image] } : {}),
+    },
+  };
+}
 
-  const avgRatingGroup = await prisma.watchLog.aggregate({
-    where: { userId: user.id, watchStatus: "WATCHED", rating: { not: null } },
-    _avg: { rating: true },
-  });
-  const avgRating = avgRatingGroup._avg.rating?.toFixed(1) || "N/A";
+export default async function PublicProfilePage({ params }: Props) {
+  const { username } = await params;
+  const user = await getProfile(username);
+  if (!user) notFound();
+
+  const stats = await getUserStats(user.id);
 
   return (
-    <div className="profile-page fade-in">
-      {/* Banner */}
-      <div className="profile-banner-wrapper">
-        <div 
-          className="profile-cover" 
-          style={{ backgroundImage: user.coverImage ? `url(${user.coverImage})` : 'none' }} 
-        />
-        <div className="profile-avatar-wrapper">
-          <div className="profile-avatar-container">
-            {user.image ? (
-              <img src={user.image} alt={user.displayName} className="profile-avatar" />
-            ) : (
-              <div className="profile-avatar-placeholder" style={{ width: '100%', height: '100%', borderRadius: '50%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '2.5rem', color: '#fff' }}>
-                {user.displayName[0].toUpperCase()}
-              </div>
-            )}
+    <div className="standalone-page">
+      <div className="standalone-inner profile-page">
+        <div className={`profile-cover ${user.coverImage ? "" : "profile-cover-empty"}`}>
+          {user.coverImage && (
+            // eslint-disable-next-line @next/next/no-img-element -- user-chosen banner, any host
+            <img src={user.coverImage} alt="" className="profile-cover-img" />
+          )}
+        </div>
+        <div className="profile-identity">
+          <div className="profile-avatar">
+            <Avatar src={user.image} name={user.displayName} size="lg" />
+          </div>
+          <div>
+            <h1 className="profile-name">{user.displayName}</h1>
+            <p className="profile-handle">@{user.username}</p>
           </div>
         </div>
-      </div>
 
-      <div className="profile-content">
-        <h2>{user.displayName}</h2>
-        <p className="profile-email" style={{ color: 'var(--primary)', fontWeight: 'bold' }}>@{user.username}</p>
-        
-        {/* Profile User Stats Widget */}
-        <section className="dashboard-stats" style={{ margin: '2rem 0' }}>
-          <div className="stat-card">
-            <span className="stat-icon">✅</span>
-            <div className="stat-content">
-              <span className="stat-label">Watched</span>
-              <span className="stat-value">{user._count.watchLogs}</span>
-            </div>
+        <StatsRow stats={stats} showMonth={false} />
+
+        <section className="section" aria-labelledby="lists-heading">
+          <div className="section-heading">
+            <h2 id="lists-heading">Lists</h2>
+            <span className="section-rule" aria-hidden="true" />
           </div>
-          <div className="stat-card">
-            <span className="stat-icon">⭐</span>
-            <div className="stat-content">
-              <span className="stat-label">Avg Rating</span>
-              <span className="stat-value">{avgRating}</span>
-            </div>
-          </div>
-          <div className="stat-card">
-            <span className="stat-icon">🎭</span>
-            <div className="stat-content">
-              <span className="stat-label">Top Genre</span>
-              <span className="stat-value">{topGenre}</span>
-            </div>
-          </div>
+          {user.collections.length > 0 ? (
+            <ul className="list-grid">
+              {user.collections.map((c) => (
+                <li key={c.id} className="list-card">
+                  <Link href={`/lists/${c.id}`} className="list-card-link">
+                    <h3 className="list-card-title">{c.title}</h3>
+                    {c.description && <p className="list-card-desc">{c.description}</p>}
+                  </Link>
+                  <div className="list-card-meta">
+                    <span>
+                      {c._count.items} {c._count.items === 1 ? "film" : "films"}
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="section-empty">No public lists yet.</p>
+          )}
         </section>
 
-        {/* Public Collections */}
-        <div className="dashboard-section" style={{ marginTop: '3rem' }}>
-          <h2>📋 Public Lists</h2>
-          {user.collections.length > 0 ? (
-            <div className="collections-grid">
-              {user.collections.map(c => (
-                <div className="collection-card" key={c.id}>
-                  <div className="collection-card-header">
-                    <h3>{c.title}</h3>
-                  </div>
-                  {c.description && <p className="collection-desc">{c.description}</p>}
-                  <div className="collection-meta">
-                    <span className="collection-badge">{c._count.items} movies</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="empty-state">No public lists available.</p>
-          )}
-        </div>
-
-        {/* Hall of Fame Snippet */}
-        <div className="dashboard-section" style={{ marginTop: '3rem' }}>
-          <h2>🎬 Top Rated Movies</h2>
+        <section className="section" aria-labelledby="favourites-heading">
+          <div className="section-heading">
+            <h2 id="favourites-heading">Favourites</h2>
+            <span className="section-rule" aria-hidden="true" />
+          </div>
           {user.watchLogs.length > 0 ? (
-            <div className="movie-grid">
-              {user.watchLogs.map(log => (
-                <MovieCard
-                  key={log.id}
-                  id={log.id}
-                  title={log.title}
-                  posterUrl={log.posterUrl}
-                  rating={log.rating}
-                  emotions={log.emotions}
-                  platform={log.platform}
-                  watchedAt={log.watchedAt ? log.watchedAt.toISOString() : null}
-                  genre={log.genre}
-                  reviewText={log.reviewText}
-                  watchStatus={log.watchStatus}
-                  tmdbId={log.tmdbId}
-                />
+            <div className="shelf">
+              {user.watchLogs.map((log) => (
+                <figure key={log.id} className="shelf-item">
+                  <div className="poster-frame">
+                    <div className="poster">
+                      <Poster src={log.posterUrl} title={log.title} sizes="180px" />
+                    </div>
+                  </div>
+                  <figcaption>
+                    <span className="shelf-title">{log.title}</span>
+                    <Stars rating={log.rating ?? 0} />
+                  </figcaption>
+                </figure>
               ))}
             </div>
           ) : (
-            <p className="empty-state">No public watches recorded.</p>
+            <p className="section-empty">No favourites yet.</p>
           )}
-        </div>
+        </section>
+
+        <p className="standalone-footer">
+          <Link href="/">Keep your own film diary on CineJournal</Link>
+        </p>
       </div>
     </div>
   );

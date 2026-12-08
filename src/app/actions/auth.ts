@@ -3,65 +3,66 @@
 import { prisma } from "@/lib/db";
 import { signIn } from "@/lib/auth";
 import { SignupSchema, LoginSchema } from "@/lib/validations";
+import { isUniqueViolation } from "@/lib/api";
+import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { AuthError } from "next-auth";
 
 export type AuthState = {
   error?: string;
-  fieldErrors?: Record<string, string[]>;
+  fieldErrors?: Record<string, string[] | undefined>;
 } | null;
 
-export async function signup(
-  _prevState: AuthState,
-  formData: FormData
-): Promise<AuthState> {
-  const raw = {
-    displayName: formData.get("displayName") as string,
-    email: formData.get("email") as string,
-    password: formData.get("password") as string,
-  };
+function safeCallbackUrl(value: FormDataEntryValue | null): string {
+  // Only same-site paths, never "//evil.com" or absolute URLs.
+  const url = typeof value === "string" ? value : "";
+  return url.startsWith("/") && !url.startsWith("//") ? url : "/dashboard";
+}
 
-  const validated = SignupSchema.safeParse(raw);
+export async function signup(_prevState: AuthState, formData: FormData): Promise<AuthState> {
+  const validated = SignupSchema.safeParse({
+    displayName: formData.get("displayName"),
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
 
   if (!validated.success) {
-    return {
-      fieldErrors: validated.error.flatten().fieldErrors,
-    };
+    return { fieldErrors: z.flattenError(validated.error).fieldErrors };
   }
 
   const { displayName, email, password } = validated.data;
 
-  // Check if user already exists
-  const existingUser = await prisma.user.findUnique({
-    where: { email },
+  const existingUser = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: "insensitive" } },
+    select: { id: true },
   });
-
   if (existingUser) {
     return { error: "An account with this email already exists." };
   }
 
-  const hashedPassword = await bcrypt.hash(password, 12);
-
-  await prisma.user.create({
-    data: {
-      email,
-      password: hashedPassword,
-      displayName,
-      preferences: {},
-    },
-  });
-
-  // Sign in immediately after signup
   try {
-    await signIn("credentials", {
-      email,
-      password,
-      redirect: false,
+    await prisma.user.create({
+      data: {
+        email,
+        password: await bcrypt.hash(password, 12),
+        displayName,
+        preferences: {},
+      },
     });
   } catch (error) {
+    // Two sign-ups with the same email at once: the unique index catches the second.
+    if (isUniqueViolation(error)) {
+      return { error: "An account with this email already exists." };
+    }
+    throw error;
+  }
+
+  try {
+    await signIn("credentials", { email, password, redirect: false });
+  } catch (error) {
     if (error instanceof AuthError) {
-      return { error: "Failed to sign in after registration." };
+      return { error: "Your account was created, but signing in failed. Please sign in." };
     }
     throw error;
   }
@@ -69,21 +70,14 @@ export async function signup(
   redirect("/dashboard");
 }
 
-export async function login(
-  _prevState: AuthState,
-  formData: FormData
-): Promise<AuthState> {
-  const raw = {
-    email: formData.get("email") as string,
-    password: formData.get("password") as string,
-  };
-
-  const validated = LoginSchema.safeParse(raw);
+export async function login(_prevState: AuthState, formData: FormData): Promise<AuthState> {
+  const validated = LoginSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("password"),
+  });
 
   if (!validated.success) {
-    return {
-      fieldErrors: validated.error.flatten().fieldErrors,
-    };
+    return { fieldErrors: z.flattenError(validated.error).fieldErrors };
   }
 
   try {
@@ -99,5 +93,9 @@ export async function login(
     throw error;
   }
 
-  redirect("/dashboard");
+  redirect(safeCallbackUrl(formData.get("callbackUrl")));
+}
+
+export async function googleSignIn(formData: FormData) {
+  await signIn("google", { redirectTo: safeCallbackUrl(formData.get("callbackUrl")) });
 }

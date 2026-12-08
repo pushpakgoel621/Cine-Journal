@@ -1,141 +1,195 @@
 "use client";
 
-import { useState } from "react";
-import { useToast } from "@/components/Toast";
+import { useId, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Icon from "@/components/Icon";
+import Poster from "@/components/Poster";
+import { ConfirmDialog } from "@/components/Modal";
+import { useToast } from "@/components/Toast";
 
-interface CollectionData {
+export interface CollectionSummary {
   id: string;
   title: string;
   description: string | null;
   isPublic: boolean;
-  _count: { items: number };
+  count: number;
+  previews: { id: string; title: string; posterUrl: string | null }[];
 }
 
-export default function CollectionListClient({ initialCollections }: { initialCollections: CollectionData[] }) {
+export default function CollectionListClient({ initialCollections }: { initialCollections: CollectionSummary[] }) {
+  const router = useRouter();
+  const { addToast } = useToast();
+  const formId = useId();
   const [collections, setCollections] = useState(initialCollections);
-  const [isCreating, setIsCreating] = useState(false);
+  const [isCreating, setIsCreating] = useState(initialCollections.length === 0);
+  const [isSaving, setIsSaving] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [isPublic, setIsPublic] = useState(true);
-  const { addToast } = useToast();
+  const [toDelete, setToDelete] = useState<CollectionSummary | null>(null);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-
+    setIsSaving(true);
     try {
       const res = await fetch("/api/collections", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description, isPublic }),
+        body: JSON.stringify({ title, description: description || null, isPublic }),
       });
-
-      if (!res.ok) throw new Error("Failed to create collection");
-
-      const newCol = await res.json();
-      setCollections([{ ...newCol, _count: { items: 0 } }, ...collections]);
+      if (!res.ok) throw new Error();
+      const created = await res.json();
+      setCollections((prev) => [
+        { id: created.id, title: created.title, description: created.description, isPublic: created.isPublic, count: 0, previews: [] },
+        ...prev,
+      ]);
       setIsCreating(false);
       setTitle("");
       setDescription("");
       setIsPublic(true);
-      addToast("Collection created successfully", "success");
+      addToast(`List “${created.title}” created`, "success");
+      router.refresh();
     } catch {
-      addToast("Failed to create collection", "error");
+      addToast("Couldn't create the list", "error");
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleDelete = async (id: string, e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!window.confirm("Are you sure you want to delete this list?")) return;
-
+  const confirmDelete = async () => {
+    const target = toDelete;
+    setToDelete(null);
+    if (!target) return;
     try {
-      const res = await fetch(`/api/collections/${id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete list");
-
-      setCollections(collections.filter(c => c.id !== id));
-      addToast("List deleted", "success");
+      const res = await fetch(`/api/collections/${target.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setCollections((prev) => prev.filter((c) => c.id !== target.id));
+      addToast(`List “${target.title}” deleted`, "success");
+      router.refresh();
     } catch {
-      addToast("Failed to delete list", "error");
+      addToast("Couldn't delete the list", "error");
     }
-  }
+  };
 
   return (
-    <div className="collection-list-client">
-      <div className="collection-actions">
-        <button 
-          className="btn btn-primary" 
-          onClick={() => setIsCreating(!isCreating)}
-        >
-          {isCreating ? "Cancel" : "➕ Create New List"}
+    <div className="collections">
+      {!isCreating && (
+        <button type="button" className="btn btn-primary" onClick={() => setIsCreating(true)}>
+          <Icon name="plus" size={18} />
+          New list
         </button>
-      </div>
+      )}
 
       {isCreating && (
-        <form onSubmit={handleCreate} className="create-collection-form fade-in">
-          <div className="form-group">
-            <label>Title</label>
-            <input 
-              className="form-input" 
-              value={title} 
-              onChange={e => setTitle(e.target.value)} 
-              placeholder="e.g. My Favorite Sci-Fi" 
+        <form onSubmit={handleCreate} className="card create-list-form">
+          <h2 className="card-title">A new list</h2>
+          <div className="form-field">
+            <label htmlFor={`${formId}-title`} className="form-label">
+              Name
+            </label>
+            <input
+              id={`${formId}-title`}
+              className="form-input"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Rainy Sunday films"
               maxLength={100}
-              required 
+              required
             />
           </div>
-          <div className="form-group">
-            <label>Description (optional)</label>
-            <textarea 
-              className="form-textarea" 
-              value={description} 
-              onChange={e => setDescription(e.target.value)} 
+          <div className="form-field">
+            <label htmlFor={`${formId}-desc`} className="form-label">
+              Description <span className="form-label-quiet">(optional)</span>
+            </label>
+            <textarea
+              id={`${formId}-desc`}
+              className="form-textarea"
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
               maxLength={500}
             />
           </div>
-          <div className="form-group check-group">
-            <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <input 
-                type="checkbox" 
-                checked={isPublic} 
-                onChange={e => setIsPublic(e.target.checked)} 
-              />
-              Make Public (visible on your profile)
-            </label>
+          <label className="checkbox">
+            <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+            <span>Show this list on my public profile</span>
+          </label>
+          <div className="form-actions">
+            {collections.length > 0 && (
+              <button type="button" className="btn btn-secondary" onClick={() => setIsCreating(false)}>
+                Cancel
+              </button>
+            )}
+            <button type="submit" className="btn btn-primary" disabled={isSaving || !title.trim()}>
+              {isSaving ? "Saving…" : "Create list"}
+            </button>
           </div>
-          <button type="submit" className="btn btn-primary">Save List</button>
         </form>
       )}
 
       {collections.length > 0 ? (
-        <div className="collections-grid">
-          {collections.map(c => (
-            <div className="collection-card" key={c.id}>
-              <div className="collection-card-header">
-                <h3>{c.title}</h3>
-                <button 
-                  className="icon-btn delete-btn" 
-                  onClick={(e) => handleDelete(c.id, e)}
-                  title="Delete List"
+        <ul className="list-grid">
+          {collections.map((c) => (
+            <li key={c.id} className="list-card">
+              <Link href={`/lists/${c.id}`} className="list-card-link">
+                <div className="list-card-posters" aria-hidden="true">
+                  {Array.from({ length: 4 }).map((_, i) => (
+                    <div key={i} className="poster">
+                      {c.previews[i] ? <Poster src={c.previews[i].posterUrl} title={c.previews[i].title} sizes="80px" /> : null}
+                    </div>
+                  ))}
+                </div>
+                <h3 className="list-card-title">{c.title}</h3>
+                {c.description && <p className="list-card-desc">{c.description}</p>}
+              </Link>
+              <div className="list-card-meta">
+                <span>
+                  {c.count} {c.count === 1 ? "film" : "films"}
+                </span>
+                <span className="list-card-visibility">
+                  <Icon name={c.isPublic ? "globe" : "lock"} size={14} />
+                  {c.isPublic ? "Public" : "Private"}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn icon-btn-danger"
+                  onClick={() => setToDelete(c)}
+                  aria-label={`Delete list ${c.title}`}
+                  title="Delete list"
                 >
-                  🗑️
+                  <Icon name="trash" size={18} />
                 </button>
               </div>
-              {c.description && <p className="collection-desc">{c.description}</p>}
-              <div className="collection-meta">
-                <span className="collection-badge">{c._count.items} movies</span>
-                <span className={`collection-badge ${c.isPublic ? 'public' : 'private'}`}>
-                  {c.isPublic ? "🌍 Public" : "🔒 Private"}
-                </span>
-              </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       ) : (
-        <div className="empty-state">
-          <p>You haven't created any lists yet.</p>
-        </div>
+        !isCreating && (
+          <div className="empty-state">
+            <Icon name="list" size={32} />
+            <p>You haven&apos;t made any lists yet.</p>
+          </div>
+        )
+      )}
+
+      {collections.length > 0 && (
+        <p className="form-hint">Add films to a list from the Library, using the list button on each poster.</p>
+      )}
+
+      {toDelete && (
+        <ConfirmDialog
+          title="Delete this list?"
+          message={
+            <>
+              “{toDelete.title}” will be deleted. The films stay in your library.
+            </>
+          }
+          confirmLabel="Delete list"
+          onConfirm={confirmDelete}
+          onCancel={() => setToDelete(null)}
+        />
       )}
     </div>
   );

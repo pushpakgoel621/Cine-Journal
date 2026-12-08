@@ -1,64 +1,59 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import Image from "next/image";
+import Icon from "@/components/Icon";
+import type { TMDbSearchResult } from "@/lib/tmdb";
 
-interface SearchResult {
-  id: number;
-  title: string;
-  year: string;
-  posterUrl: string | null;
-  overview: string;
-  genres: string[];
-}
-
-interface MovieSearchProps {
-  onSelect: (movie: SearchResult) => void;
-}
-
-export default function MovieSearch({ onSelect }: MovieSearchProps) {
+export default function MovieSearch({ onSelect }: { onSelect: (movie: TMDbSearchResult) => void }) {
   const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
+  const [results, setResults] = useState<TMDbSearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [selectedIndex, setSelectedIndex] = useState(-1);
-  const debounceRef = useRef<NodeJS.Timeout | null>(null);
+  const [noResults, setNoResults] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
 
-  const search = useCallback(async (q: string) => {
+  const search = async (q: string) => {
+    requestRef.current?.abort();
     if (q.trim().length < 2) {
       setResults([]);
       setIsOpen(false);
+      setNoResults(false);
       return;
     }
 
+    const controller = new AbortController();
+    requestRef.current = controller;
     setIsLoading(true);
     try {
-      const res = await fetch(
-        `/api/tmdb/search?q=${encodeURIComponent(q.trim())}`
-      );
+      const res = await fetch(`/api/tmdb/search?q=${encodeURIComponent(q.trim())}`, {
+        signal: controller.signal,
+      });
       const data = await res.json();
-      setResults(data.results || []);
-      setIsOpen(data.results?.length > 0);
-      setSelectedIndex(-1);
-    } catch {
-      setResults([]);
+      const list: TMDbSearchResult[] = data.results || [];
+      setResults(list);
+      setIsOpen(list.length > 0);
+      setNoResults(list.length === 0);
+      setActiveIndex(-1);
+    } catch (error) {
+      if ((error as Error).name !== "AbortError") setResults([]);
     } finally {
-      setIsLoading(false);
+      if (requestRef.current === controller) setIsLoading(false);
     }
-  }, []);
+  };
 
   const handleInputChange = (value: string) => {
     setQuery(value);
-
     if (debounceRef.current) clearTimeout(debounceRef.current);
-
-    debounceRef.current = setTimeout(() => {
-      search(value);
-    }, 300);
+    debounceRef.current = setTimeout(() => search(value), 300);
   };
 
-  const handleSelect = (movie: SearchResult) => {
-    setQuery(movie.title);
+  const handleSelect = (movie: TMDbSearchResult) => {
+    setQuery("");
     setIsOpen(false);
     setResults([]);
     onSelect(movie);
@@ -66,84 +61,88 @@ export default function MovieSearch({ onSelect }: MovieSearchProps) {
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!isOpen) return;
-
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setSelectedIndex((prev) => Math.min(prev + 1, results.length - 1));
+      setActiveIndex((i) => Math.min(i + 1, results.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setSelectedIndex((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === "Enter" && selectedIndex >= 0) {
+      setActiveIndex((i) => Math.max(i - 1, 0));
+    } else if (e.key === "Enter" && activeIndex >= 0) {
       e.preventDefault();
-      handleSelect(results[selectedIndex]);
+      handleSelect(results[activeIndex]);
     } else if (e.key === "Escape") {
+      // Close the list without closing the surrounding dialog.
+      e.stopPropagation();
       setIsOpen(false);
     }
   };
 
-  // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (
-        containerRef.current &&
-        !containerRef.current.contains(e.target as Node)
-      ) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setIsOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      requestRef.current?.abort();
+    };
   }, []);
 
   return (
     <div className="movie-search" ref={containerRef}>
+      <label htmlFor="movie-search" className="form-label">
+        Find a film
+      </label>
       <div className="movie-search-input-wrapper">
+        <Icon name="search" size={18} className="movie-search-icon" />
         <input
-          type="text"
+          id="movie-search"
+          type="search"
           value={query}
           onChange={(e) => handleInputChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search for a movie..."
-          className="movie-search-input"
+          placeholder="Search by title…"
+          className="form-input movie-search-input"
           autoComplete="off"
-          id="movie-search"
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
         />
-        {isLoading && <span className="movie-search-spinner" />}
+        {isLoading && <span className="spinner" aria-label="Searching" />}
       </div>
+      {noResults && !isLoading && query.trim().length >= 2 && (
+        <p className="form-hint">No matches. You can type the title yourself below.</p>
+      )}
 
-      {isOpen && results.length > 0 && (
-        <ul className="movie-search-dropdown" role="listbox">
+      {isOpen && (
+        <ul className="movie-search-dropdown" role="listbox" id={listId}>
           {results.map((movie, index) => (
             <li
               key={movie.id}
-              className={`movie-search-item ${
-                index === selectedIndex ? "movie-search-item-active" : ""
-              }`}
+              id={`${listId}-${index}`}
+              className={`movie-search-item ${index === activeIndex ? "is-active" : ""}`}
               onClick={() => handleSelect(movie)}
-              onMouseEnter={() => setSelectedIndex(index)}
+              onMouseEnter={() => setActiveIndex(index)}
               role="option"
-              aria-selected={index === selectedIndex}
+              aria-selected={index === activeIndex}
             >
               <div className="movie-search-thumb">
                 {movie.posterUrl ? (
-                  <img
-                    src={movie.posterUrl}
-                    alt={movie.title}
-                    width={40}
-                    height={60}
-                  />
+                  <Image src={movie.posterUrl} alt="" width={40} height={60} sizes="40px" />
                 ) : (
-                  <div className="movie-search-no-poster">🎬</div>
+                  <Icon name="film" size={18} />
                 )}
               </div>
               <div className="movie-search-info">
                 <span className="movie-search-title">{movie.title}</span>
-                <span className="movie-search-year">{movie.year}</span>
-                {movie.genres.length > 0 && (
-                  <span className="movie-search-genres">
-                    {movie.genres.slice(0, 2).join(" · ")}
-                  </span>
-                )}
+                <span className="movie-search-meta">
+                  {[movie.year, movie.genres.slice(0, 2).join(" · ")].filter(Boolean).join(" — ")}
+                </span>
               </div>
             </li>
           ))}
