@@ -4,9 +4,8 @@ import { Prisma } from "@/generated/prisma/client";
 import { PreferencesSchema } from "@/lib/validations";
 import { parseBody, requireUserId } from "@/lib/api";
 import { readPreferences } from "@/lib/preferences";
-import { THEME_COOKIE } from "@/lib/constants";
 
-// Merges the given preferences (theme, custom feeling tags) into the user's saved ones.
+// Merges the given preferences (region, custom feeling tags) into the user's saved ones.
 export async function PUT(request: NextRequest) {
   const userId = await requireUserId();
   if (userId instanceof NextResponse) return userId;
@@ -20,19 +19,13 @@ export async function PUT(request: NextRequest) {
   });
   const merged = { ...readPreferences(user.preferences), ...data };
   if (merged.customTags) merged.customTags = [...new Set(merged.customTags)];
+  // A null region means "detect it from the browser" again.
+  if (merged.region === null) delete merged.region;
 
   await prisma.user.update({
     where: { id: userId },
     data: { preferences: merged as Prisma.InputJsonObject },
   });
 
-  const response = NextResponse.json(merged);
-  if (data.theme) {
-    response.cookies.set(THEME_COOKIE, data.theme, {
-      path: "/",
-      maxAge: 60 * 60 * 24 * 365,
-      sameSite: "lax",
-    });
-  }
-  return response;
+  return NextResponse.json(merged);
 }

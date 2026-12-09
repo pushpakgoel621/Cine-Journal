@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/db";
 import { Prisma } from "@/generated/prisma/client";
 import { WatchLogUpdateSchema } from "@/lib/validations";
 import { jsonError, parseBody, requireUserId } from "@/lib/api";
+import { ensureFilm } from "@/lib/films";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -44,6 +45,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     // Unwatched films have no watch date or rating.
     update.watchedAt = null;
     update.rating = null;
+    update.rewatch = false;
   } else if (watchedAt) {
     update.watchedAt = new Date(watchedAt);
   } else if (!existing.watchedAt) {
@@ -51,6 +53,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   }
 
   const updated = await prisma.watchLog.update({ where: { id }, data: update });
+  const tmdbId = updated.tmdbId;
+  if (tmdbId != null && tmdbId !== existing.tmdbId) after(() => ensureFilm(tmdbId).catch(() => null));
   return NextResponse.json(updated);
 }
 

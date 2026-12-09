@@ -3,21 +3,30 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import Icon, { type IconName } from "@/components/Icon";
 
-const FEATURES: { icon: IconName; title: string; text: string }[] = [
+const FEATURES: { icon: IconName; title: string; text: string; tone: string }[] = [
   {
-    icon: "quill",
-    title: "A diary, not a database",
-    text: "Write down how a film made you feel, where you saw it and what stayed with you.",
+    icon: "check",
+    title: "Log every film",
+    text: "Rate it, tag how it made you feel, note where you watched it, and track rewatches.",
+    tone: "coral",
+  },
+  {
+    icon: "bookmark",
+    title: "A watchlist that helps",
+    text: "See where each film is streaming, get a pick for tonight, and know when new releases land.",
+    tone: "cyan",
+  },
+  {
+    icon: "compass",
+    title: "Discover what's on",
+    text: "Trending films, what's in cinemas near you and what's coming soon, one tap from your list.",
+    tone: "violet",
   },
   {
     icon: "sparkle",
-    title: "Your Hall of Fame",
-    text: "The films you love most, kept together on one shelf to return to.",
-  },
-  {
-    icon: "list",
-    title: "Lists of your own",
-    text: "Gather double bills, rainy-day favourites or films to share with friends.",
+    title: "Your year in review",
+    text: "Hours watched, top genres, your best of the year and a share card to post.",
+    tone: "gold",
   },
 ];
 
@@ -30,14 +39,16 @@ export default async function HomePage() {
   return (
     <main id="main" className="landing">
       <section className="landing-hero">
-        <p className="eyebrow">Est. for film lovers</p>
-        <h1 className="landing-title">CineJournal</h1>
+        <p className="eyebrow eyebrow-cyan">Now showing</p>
+        <h1 className="landing-title">
+          Cine<span className="gradient-text">Journal</span>
+        </h1>
         <p className="landing-tagline">
-          A personal film diary. Keep every film you watch, how it made you feel, and the ones you mean to see.
+          Log the films you watch, build watchlists, find where to stream them, and relive your year in cinema.
         </p>
         <div className="landing-actions">
           <Link href="/signup" className="btn btn-primary btn-lg">
-            Start your diary
+            Get started — it&apos;s free
           </Link>
           <Link href="/login" className="btn btn-secondary btn-lg">
             Sign in
@@ -47,7 +58,7 @@ export default async function HomePage() {
 
       <ul className="landing-features">
         {FEATURES.map((f) => (
-          <li key={f.title} className="landing-feature">
+          <li key={f.title} className={`landing-feature stat-${f.tone}`}>
             <Icon name={f.icon} size={28} />
             <h2>{f.title}</h2>
             <p>{f.text}</p>

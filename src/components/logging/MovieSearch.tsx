@@ -5,7 +5,21 @@ import Image from "next/image";
 import Icon from "@/components/Icon";
 import type { TMDbSearchResult } from "@/lib/tmdb";
 
-export default function MovieSearch({ onSelect }: { onSelect: (movie: TMDbSearchResult) => void }) {
+export default function MovieSearch({
+  onSelect,
+  label = "Find a film",
+  hideLabel = false,
+  placeholder = "Search by title…",
+  className = "",
+  noResultsHint = "No matches. You can type the title yourself below.",
+}: {
+  onSelect: (movie: TMDbSearchResult) => void;
+  label?: string;
+  hideLabel?: boolean;
+  placeholder?: string;
+  className?: string;
+  noResultsHint?: string;
+}) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<TMDbSearchResult[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -16,6 +30,7 @@ export default function MovieSearch({ onSelect }: { onSelect: (movie: TMDbSearch
   const requestRef = useRef<AbortController | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const inputId = `${listId}-input`;
 
   const search = async (q: string) => {
     requestRef.current?.abort();
@@ -92,19 +107,19 @@ export default function MovieSearch({ onSelect }: { onSelect: (movie: TMDbSearch
   }, []);
 
   return (
-    <div className="movie-search" ref={containerRef}>
-      <label htmlFor="movie-search" className="form-label">
-        Find a film
+    <div className={`movie-search ${className}`} ref={containerRef}>
+      <label htmlFor={inputId} className={hideLabel ? "visually-hidden" : "form-label"}>
+        {label}
       </label>
       <div className="movie-search-input-wrapper">
         <Icon name="search" size={18} className="movie-search-icon" />
         <input
-          id="movie-search"
+          id={inputId}
           type="search"
           value={query}
           onChange={(e) => handleInputChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search by title…"
+          placeholder={placeholder}
           className="form-input movie-search-input"
           autoComplete="off"
           role="combobox"
@@ -116,7 +131,7 @@ export default function MovieSearch({ onSelect }: { onSelect: (movie: TMDbSearch
         {isLoading && <span className="spinner" aria-label="Searching" />}
       </div>
       {noResults && !isLoading && query.trim().length >= 2 && (
-        <p className="form-hint">No matches. You can type the title yourself below.</p>
+        <p className="form-hint movie-search-hint">{noResultsHint}</p>
       )}
 
       {isOpen && (

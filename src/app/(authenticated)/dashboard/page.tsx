@@ -1,156 +1,371 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import Image from "next/image";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getUserStats } from "@/lib/stats";
-import { HALL_OF_FAME_MIN_RATING, type WatchLogDTO } from "@/lib/constants";
+import { getFilmMap, filmProviders } from "@/lib/films";
+import { tmdbImage } from "@/lib/tmdb";
+import { getRegion, getTimeZone } from "@/lib/locale";
+import { readPreferences } from "@/lib/preferences";
+import { dayKey, formatDate, monthName, startOfMonth, startOfYear, zonedParts } from "@/lib/dates";
+import { toDTO } from "@/lib/dto";
+import { HALL_OF_FAME_MIN_RATING } from "@/lib/constants";
 import Poster from "@/components/Poster";
 import StatsRow from "@/components/StatsRow";
+import Icon from "@/components/Icon";
 import { Stars } from "@/components/StarRating";
-import { LogFilmButton, WatchlistReminders } from "@/components/dashboard/DashboardActions";
+import {
+  FilmBackfill,
+  LogFilmButton,
+  MarkSeenButton,
+  TonightsPick,
+  type PickCandidate,
+} from "@/components/dashboard/DashboardActions";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "Home" };
 
-function toDTO<T extends { watchedAt: Date | null; createdAt: Date }>(log: T) {
-  return { ...log, watchedAt: log.watchedAt?.toISOString() ?? null, createdAt: log.createdAt.toISOString() };
-}
-
-function greeting() {
-  const hour = new Date().getHours();
-  return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+function greeting(hour: number) {
+  return hour < 5 ? "Late show" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 }
 
 export default async function DashboardPage() {
   const session = await auth();
   const userId = session!.user!.id!;
+  const timeZone = await getTimeZone();
+  const now = new Date();
+  const { year, month, day, hour } = zonedParts(now, timeZone);
+  const monthStart = startOfMonth(year, month, timeZone);
+  const yearStart = startOfYear(year, timeZone);
 
-  const [user, reminders, hallOfFame, latest, stats] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } }),
+  const [user, watchlist, hallOfFame, latest, thisMonth, yearLogs, missingFilms, stats] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { displayName: true, preferences: true } }),
     prisma.watchLog.findMany({
       where: { userId, watchStatus: "TO_WATCH" },
-      orderBy: { createdAt: "asc" },
-      take: 5,
+      orderBy: { createdAt: "desc" },
+      take: 40,
     }),
     prisma.watchLog.findMany({
-      where: { userId, watchStatus: "WATCHED", rating: { gte: HALL_OF_FAME_MIN_RATING } },
+      where: { userId, watchStatus: "WATCHED", rating: { gte: HALL_OF_FAME_MIN_RATING }, rewatch: false },
       orderBy: [{ rating: "desc" }, { watchedAt: { sort: "desc", nulls: "last" } }],
-      take: 12,
+      take: 10,
     }),
     prisma.watchLog.findFirst({
       where: { userId, watchStatus: "WATCHED" },
       orderBy: [{ watchedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     }),
-    getUserStats(userId),
+    prisma.watchLog.findMany({
+      where: { userId, watchStatus: "WATCHED", watchedAt: { gte: monthStart } },
+      orderBy: { watchedAt: "asc" },
+    }),
+    prisma.watchLog.findMany({
+      where: { userId, watchStatus: "WATCHED", watchedAt: { gte: yearStart } },
+      select: { tmdbId: true, genres: true },
+    }),
+    prisma.$queryRaw<{ count: bigint }[]>`
+      SELECT COUNT(*) AS count FROM "watch_logs" w
+      LEFT JOIN "films" f ON f."tmdbId" = w."tmdbId"
+      WHERE w."userId" = ${userId} AND w."tmdbId" IS NOT NULL AND f."tmdbId" IS NULL`,
+    getUserStats(userId, timeZone),
   ]);
 
-  const today = new Date().toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+  const region = await getRegion(readPreferences(user?.preferences).region);
+  const films = await getFilmMap([
+    latest?.tmdbId ?? null,
+    ...watchlist.map((l) => l.tmdbId),
+    ...yearLogs.map((l) => l.tmdbId),
+  ]);
+
   const firstName = user?.displayName.split(" ")[0] ?? "cinephile";
-  const isNewUser = stats.totalWatched === 0 && reminders.length === 0;
+  const isNewUser = stats.totalWatched === 0 && watchlist.length === 0;
+  const todayKey = dayKey(now, timeZone);
+
+  // Watchlist films with details, for Tonight's Pick, Up Next and Coming Soon.
+  const watchlistCards = watchlist.map((log) => {
+    const film = log.tmdbId != null ? films.get(log.tmdbId) : undefined;
+    const providers = film ? filmProviders(film, region) : null;
+    return {
+      log: toDTO(log),
+      film,
+      year: film?.year ?? null,
+      runtime: film?.runtime ?? null,
+      backdropUrl: tmdbImage(film?.backdropPath, "w780"),
+      overview: film?.overview ?? null,
+      stream: (providers?.stream ?? []).map((p) => ({ name: p.name, logoUrl: tmdbImage(p.logoPath, "w92") })),
+    };
+  });
+  const released = watchlistCards.filter((c) => !c.film?.releaseDate || c.film.releaseDate <= todayKey);
+  const comingSoon = watchlistCards
+    .filter((c) => c.film?.releaseDate && c.film.releaseDate > todayKey)
+    .sort((a, b) => a.film!.releaseDate!.localeCompare(b.film!.releaseDate!));
+  const pickCandidates: PickCandidate[] = released.map(({ log, year, runtime, backdropUrl, overview, stream }) => ({
+    log,
+    year,
+    runtime,
+    backdropUrl,
+    overview,
+    stream,
+  }));
+
+  // The year so far.
+  const yearMinutes = yearLogs.reduce((sum, l) => sum + (l.tmdbId != null ? films.get(l.tmdbId)?.runtime ?? 0 : 0), 0);
+  const genreCounts = new Map<string, number>();
+  for (const l of yearLogs) for (const g of l.genres) genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
+  const yearTopGenre = [...genreCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
+
+  const latestFilm = latest?.tmdbId != null ? films.get(latest.tmdbId) : undefined;
+  const heroBackdrop = tmdbImage(latestFilm?.backdropPath, "w1280");
 
   return (
     <div className="dashboard">
-      <header className="page-header page-header-row page-header-ruled">
-        <div>
-          <p className="eyebrow">{today}</p>
-          <h1>
-            {greeting()}, <em className="accent-text">{firstName}</em>
-          </h1>
+      {Number(missingFilms[0]?.count ?? 0) > 0 && <FilmBackfill />}
+
+      <section className={`hero ${heroBackdrop ? "has-backdrop" : ""}`} aria-labelledby="hero-heading">
+        {heroBackdrop && <Image src={heroBackdrop} alt="" fill priority sizes="100vw" className="hero-backdrop" />}
+        <div className="hero-inner">
+          <div className="hero-copy">
+            <p className="eyebrow">
+              {formatDate(now, timeZone, { weekday: "long", day: "numeric", month: "long" })}
+            </p>
+            <h1 id="hero-heading" className="hero-title">
+              {greeting(hour)}, <span className="gradient-text">{firstName}</span>
+            </h1>
+            {latest ? (
+              <p className="hero-sub">
+                Last up on your screen:{" "}
+                {latest.tmdbId != null ? (
+                  <Link href={`/film/${latest.tmdbId}`} className="hero-film-link">
+                    {latest.title}
+                  </Link>
+                ) : (
+                  <strong>{latest.title}</strong>
+                )}
+                {latest.watchedAt && <> · {formatDate(latest.watchedAt, timeZone, { day: "numeric", month: "short" })}</>}
+                {latest.rating != null && (
+                  <>
+                    {" "}
+                    · <Stars rating={latest.rating} className="hero-stars" />
+                  </>
+                )}
+              </p>
+            ) : (
+              <p className="hero-sub">Your screening room is ready. Log a film or start a watchlist.</p>
+            )}
+            <div className="hero-actions">
+              <LogFilmButton />
+              <Link href="/discover" className="btn btn-secondary">
+                <Icon name="compass" size={18} />
+                Discover
+              </Link>
+            </div>
+          </div>
+          {pickCandidates.length > 0 && (
+            <TonightsPick candidates={pickCandidates} seed={day + month * 31} />
+          )}
         </div>
-        <LogFilmButton />
-      </header>
+      </section>
 
       {isNewUser ? (
         <section className="welcome-card">
-          <h2>Your diary is waiting</h2>
+          <h2>Roll the opening credits</h2>
           <p>
-            Log a film you&apos;ve seen, how it made you feel and where you watched it — or add one you
-            mean to see. Everything you write stays here for you to look back on.
+            Log a film you&apos;ve seen with a rating and how it made you feel, or build a watchlist from
+            what&apos;s trending. Your stats, diary and year in review fill in as you go.
           </p>
-          <LogFilmButton label="Write your first entry" />
+          <div className="empty-actions">
+            <LogFilmButton label="Log your first film" />
+            <Link href="/discover" className="btn btn-secondary">
+              <Icon name="compass" size={18} />
+              Browse what&apos;s trending
+            </Link>
+          </div>
         </section>
       ) : (
         <>
           <StatsRow stats={stats} />
 
-          <section className="section" aria-labelledby="hof-heading">
+          <section className="section" aria-labelledby="upnext-heading">
             <div className="section-heading">
-              <h2 id="hof-heading">Hall of Fame</h2>
-              <span className="section-rule" aria-hidden="true" />
-              {hallOfFame.length > 0 && (
-                <Link href="/library?sort=rating" className="section-link">
-                  See all
-                </Link>
-              )}
+              <h2 id="upnext-heading">Up next</h2>
+              <span className="section-count">{watchlist.length}{watchlist.length === 40 ? "+" : ""}</span>
+              <Link href="/watchlist" className="section-link">
+                Watchlist <Icon name="chevronRight" size={16} />
+              </Link>
             </div>
-            {hallOfFame.length > 0 ? (
-              <div className="shelf">
-                {hallOfFame.map((log, i) => (
-                  <figure key={log.id} className="shelf-item">
-                    <div className="poster-frame">
-                      <div className="poster">
-                        <Poster src={log.posterUrl} title={log.title} sizes="180px" priority={i < 5} />
+            {released.length > 0 ? (
+              <ul className="rail" aria-label="Watchlist films">
+                {released.slice(0, 16).map(({ log, runtime, stream }) => (
+                  <li key={log.id} className="rail-item">
+                    <div className="rail-poster poster">
+                      <Poster src={log.posterUrl} title={log.title} sizes="160px" />
+                      {stream[0] && (
+                        <span className="rail-provider" title={`Streaming on ${stream[0].name}`}>
+                          {stream[0].logoUrl ? (
+                            <Image src={stream[0].logoUrl} alt={stream[0].name} width={22} height={22} />
+                          ) : (
+                            stream[0].name
+                          )}
+                        </span>
+                      )}
+                      <div className="rail-overlay">
+                        <MarkSeenButton log={log} className="btn btn-primary btn-sm" label="Seen it" />
+                        {log.tmdbId != null && (
+                          <Link href={`/film/${log.tmdbId}`} className="btn btn-secondary btn-sm">
+                            Details
+                          </Link>
+                        )}
                       </div>
                     </div>
-                    <figcaption>
-                      <span className="shelf-title">{log.title}</span>
-                      <Stars rating={log.rating ?? 0} />
-                    </figcaption>
-                  </figure>
+                    <span className="rail-title">{log.title}</span>
+                    <span className="rail-meta">
+                      {runtime ? `${Math.floor(runtime / 60)}h ${runtime % 60}m` : log.genres[0] ?? "Film"}
+                    </span>
+                  </li>
                 ))}
-              </div>
+              </ul>
             ) : (
-              <p className="section-empty">Films you rate 4½ stars or more will be kept here.</p>
+              <p className="section-empty">
+                Nothing queued. <Link href="/discover">Find something to watch</Link>.
+              </p>
             )}
           </section>
 
-          <div className="dashboard-columns">
-            <section className="section" aria-labelledby="latest-heading">
+          {comingSoon.length > 0 && (
+            <section className="section" aria-labelledby="soon-heading">
               <div className="section-heading">
-                <h2 id="latest-heading">Latest entry</h2>
-                <span className="section-rule" aria-hidden="true" />
+                <h2 id="soon-heading">Coming soon from your watchlist</h2>
               </div>
-              {latest ? (
-                <article className="journal-entry">
-                  <div className="journal-entry-poster poster-frame">
-                    <div className="poster">
-                      <Poster src={latest.posterUrl} title={latest.title} sizes="120px" />
-                    </div>
-                  </div>
-                  <div className="journal-entry-body">
-                    <p className="eyebrow">
-                      {latest.watchedAt?.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-                      {latest.platform ? ` · ${latest.platform}` : ""}
-                    </p>
-                    <h3 className="journal-entry-title">{latest.title}</h3>
-                    {latest.rating != null && <Stars rating={latest.rating} />}
-                    {latest.reviewText && <p className="journal-entry-review">{latest.reviewText}</p>}
-                    {latest.emotions.length > 0 && (
-                      <p className="journal-entry-feelings">Felt {latest.emotions.join(" · ").toLowerCase()}</p>
-                    )}
-                  </div>
-                </article>
-              ) : (
-                <p className="section-empty">Nothing logged yet. Mark a watchlist film as seen to start.</p>
-              )}
+              <ul className="soon-list">
+                {comingSoon.slice(0, 6).map(({ log, film }) => {
+                  const date = film!.releaseDate!;
+                  const daysAway = Math.round(
+                    (Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)) -
+                      Date.UTC(year, month - 1, day)) /
+                      86400000
+                  );
+                  return (
+                    <li key={log.id}>
+                      <Link href={`/film/${film!.tmdbId}`} className="soon-item">
+                        <span className="soon-thumb poster">
+                          <Poster src={log.posterUrl} title={log.title} sizes="48px" />
+                        </span>
+                        <span className="soon-text">
+                          <span className="soon-title">{log.title}</span>
+                          <span className="soon-date">
+                            {formatDate(`${date}T12:00:00Z`, "UTC", { day: "numeric", month: "long", year: "numeric" })}
+                          </span>
+                        </span>
+                        <span className="soon-countdown">
+                          <Icon name="bell" size={14} />
+                          {daysAway === 1 ? "Tomorrow" : `${daysAway} days`}
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             </section>
+          )}
 
-            <section className="section" aria-labelledby="watchlist-heading">
+          <section className="section" aria-labelledby="hof-heading">
               <div className="section-heading">
-                <h2 id="watchlist-heading">Still to see</h2>
-                <span className="section-rule" aria-hidden="true" />
-                {reminders.length > 0 && (
-                  <Link href="/library?status=TO_WATCH" className="section-link">
-                    All
+                <h2 id="hof-heading">Hall of Fame</h2>
+                {hallOfFame.length > 0 && (
+                  <Link href="/library?sort=rating" className="section-link">
+                    All ratings <Icon name="chevronRight" size={16} />
                   </Link>
                 )}
               </div>
-              {reminders.length > 0 ? (
-                <WatchlistReminders logs={reminders.map(toDTO) as WatchLogDTO[]} />
+              {hallOfFame.length > 0 ? (
+                <ol className="ranked">
+                  {hallOfFame.map((log, i) => {
+                    const inner = (
+                      <>
+                        <span className="ranked-number" aria-hidden="true">
+                          {i + 1}
+                        </span>
+                        <span className="ranked-poster poster">
+                          <Poster src={log.posterUrl} title={log.title} sizes="120px" priority={i < 4} />
+                        </span>
+                        <span className="ranked-title">{log.title}</span>
+                        <Stars rating={log.rating ?? 0} />
+                      </>
+                    );
+                    return (
+                      <li key={log.id} className="ranked-item">
+                        {log.tmdbId != null ? (
+                          <Link href={`/film/${log.tmdbId}`} className="ranked-link">
+                            {inner}
+                          </Link>
+                        ) : (
+                          <div className="ranked-link">{inner}</div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
               ) : (
-                <p className="section-empty">Your watchlist is empty. Add films you mean to see.</p>
+                <p className="section-empty">Films you rate 4½ stars or more take their place here.</p>
               )}
             </section>
-          </div>
+
+          <section className="section" aria-labelledby="strip-heading">
+            <div className="section-heading">
+              <h2 id="strip-heading">{monthName(month)} on film</h2>
+              <span className="section-count">{thisMonth.length}</span>
+              <Link href="/diary" className="section-link">
+                Diary <Icon name="chevronRight" size={16} />
+              </Link>
+            </div>
+            {thisMonth.length > 0 ? (
+              <div className="film-strip">
+                <ol className="film-strip-frames">
+                  {thisMonth.map((log) => (
+                    <li key={log.id} className="film-strip-frame">
+                      <span className="film-strip-day">
+                        {log.watchedAt ? zonedParts(log.watchedAt, timeZone).day : ""}
+                      </span>
+                      <span className="film-strip-poster poster">
+                        <Poster src={log.posterUrl} title={log.title} sizes="110px" />
+                      </span>
+                      <span className="visually-hidden">
+                        {log.title}
+                        {log.rating != null ? `, ${log.rating} stars` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : (
+              <p className="section-empty">No films logged in {monthName(month)} yet.</p>
+            )}
+          </section>
+
+          <section className="year-card" aria-labelledby="year-heading">
+            <div>
+              <p className="eyebrow eyebrow-cyan">Year in review</p>
+              <h2 id="year-heading" className="year-card-title">
+                Your {year} in film
+              </h2>
+            </div>
+            <dl className="year-card-stats">
+              <div>
+                <dt>Films</dt>
+                <dd>{yearLogs.length}</dd>
+              </div>
+              <div>
+                <dt>Hours</dt>
+                <dd>{Math.round(yearMinutes / 60)}</dd>
+              </div>
+              <div>
+                <dt>Top genre</dt>
+                <dd className="year-card-word">{yearTopGenre ?? "—"}</dd>
+              </div>
+            </dl>
+            <Link href={`/recap/${year}`} className="btn btn-primary">
+              See your recap <Icon name="chevronRight" size={18} />
+            </Link>
+          </section>
         </>
       )}
     </div>

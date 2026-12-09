@@ -4,34 +4,37 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon, { type IconName } from "@/components/Icon";
 
-const LINKS: { href: string; label: string; short: string; icon: IconName; numeral: string }[] = [
-  { href: "/dashboard", label: "Dashboard", short: "Home", icon: "home", numeral: "I." },
-  { href: "/library", label: "Library", short: "Library", icon: "library", numeral: "II." },
-  { href: "/my-list", label: "My Lists", short: "Lists", icon: "list", numeral: "III." },
-  { href: "/profile", label: "Profile", short: "Profile", icon: "user", numeral: "IV." },
+const LINKS: { href: string; label: string; icon: IconName; inBottomBar: boolean; matches?: string[] }[] = [
+  { href: "/dashboard", label: "Home", icon: "home", inBottomBar: true, matches: ["/recap"] },
+  { href: "/library", label: "Library", icon: "library", inBottomBar: true },
+  { href: "/watchlist", label: "Watchlist", icon: "bookmark", inBottomBar: true },
+  { href: "/diary", label: "Diary", icon: "calendar", inBottomBar: true },
+  { href: "/my-list", label: "Lists", icon: "list", inBottomBar: false, matches: ["/lists"] },
+  { href: "/discover", label: "Discover", icon: "compass", inBottomBar: true, matches: ["/film"] },
 ];
 
-/** Sidebar links on desktop, bottom bar on phones. The current page is marked. */
-export default function NavLinks({ variant }: { variant: "sidebar" | "bottom" }) {
+function isActive(pathname: string, href: string, matches: string[] = []) {
+  return [href, ...matches].some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
+/** Header links on desktop, a bottom bar on phones. The current page is marked. */
+export default function NavLinks({ variant }: { variant: "top" | "bottom" }) {
   const pathname = usePathname();
+  const links = variant === "bottom" ? LINKS.filter((l) => l.inBottomBar) : LINKS;
 
   return (
     <>
-      {LINKS.map((link) => {
-        const isActive = pathname === link.href || pathname.startsWith(`${link.href}/`);
+      {links.map((link) => {
+        const active = isActive(pathname, link.href, link.matches);
         return (
           <Link
             key={link.href}
             href={link.href}
-            className={`${variant}-link ${isActive ? "is-active" : ""}`}
-            aria-current={isActive ? "page" : undefined}
+            className={`${variant}-link ${active ? "is-active" : ""}`}
+            aria-current={active ? "page" : undefined}
           >
-            {/* The Traditional theme shows numerals, like a table of contents; Modern shows icons. */}
-            <span className="nav-mark" aria-hidden="true">
-              <Icon name={link.icon} className="nav-icon" />
-              <span className="nav-numeral">{link.numeral}</span>
-            </span>
-            <span>{variant === "bottom" ? link.short : link.label}</span>
+            {variant === "bottom" && <Icon name={link.icon} size={22} />}
+            <span>{link.label}</span>
           </Link>
         );
       })}

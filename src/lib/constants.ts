@@ -51,14 +51,31 @@ export const GENRE_MAP: Record<number, string> = {
 
 export const GENRES = Object.values(GENRE_MAP).sort();
 
-export const THEMES = ["traditional", "modern"] as const;
-export type Theme = (typeof THEMES)[number];
-export const DEFAULT_THEME: Theme = "traditional";
-export const THEME_COOKIE = "cinejournal-theme";
+// The browser's IANA time zone, so dates and months match the viewer's calendar.
+export const TZ_COOKIE = "cinejournal-tz";
 
-export function isTheme(value: unknown): value is Theme {
-  return typeof value === "string" && (THEMES as readonly string[]).includes(value);
-}
+// Regions offered for release dates and where-to-watch (TMDb region codes).
+export const REGIONS: { code: string; name: string }[] = [
+  { code: "AU", name: "Australia" },
+  { code: "BR", name: "Brazil" },
+  { code: "CA", name: "Canada" },
+  { code: "FR", name: "France" },
+  { code: "DE", name: "Germany" },
+  { code: "IN", name: "India" },
+  { code: "IE", name: "Ireland" },
+  { code: "IT", name: "Italy" },
+  { code: "JP", name: "Japan" },
+  { code: "MX", name: "Mexico" },
+  { code: "NL", name: "Netherlands" },
+  { code: "NZ", name: "New Zealand" },
+  { code: "SG", name: "Singapore" },
+  { code: "ZA", name: "South Africa" },
+  { code: "KR", name: "South Korea" },
+  { code: "ES", name: "Spain" },
+  { code: "AE", name: "United Arab Emirates" },
+  { code: "GB", name: "United Kingdom" },
+  { code: "US", name: "United States" },
+];
 
 // Ratings at or above this appear in the Hall of Fame.
 export const HALL_OF_FAME_MIN_RATING = 4.5;
@@ -78,6 +95,7 @@ export interface WatchLogDTO {
   platform: string | null;
   reviewText: string | null;
   watchStatus: WatchStatus;
+  rewatch?: boolean;
   watchedAt: string | null;
   createdAt?: string;
 }
@@ -94,6 +112,7 @@ export interface WatchLogFormData {
   platform: string | null;
   reviewText: string | null;
   watchStatus: WatchStatus;
+  rewatch?: boolean;
   watchedAt?: string | null;
 }
 
@@ -109,6 +128,7 @@ export function toFormData(log: WatchLogDTO): WatchLogFormData {
     platform: log.platform,
     reviewText: log.reviewText,
     watchStatus: log.watchStatus,
+    rewatch: log.rewatch ?? false,
     watchedAt: log.watchedAt,
   };
 }

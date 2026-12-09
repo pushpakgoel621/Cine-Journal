@@ -9,7 +9,7 @@ import Modal from "@/components/Modal";
 import Icon from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { useEntryDialog } from "@/components/logging/EntryDialogProvider";
-import { DEFAULT_EMOTIONS, GENRES, PLATFORMS, toFormData, type WatchLogDTO } from "@/lib/constants";
+import { DEFAULT_EMOTIONS, GENRES, PLATFORMS, toFormData, type WatchLogDTO, type WatchLogFormData } from "@/lib/constants";
 
 type SortField = "createdAt" | "watchedAt" | "rating" | "title";
 
@@ -38,6 +38,18 @@ const FILTER_NAMES: Record<FilterKey, string> = {
   platform: "Where",
 };
 
+const emptyWatchlistEntry: WatchLogFormData = {
+  tmdbId: null,
+  title: "",
+  posterUrl: null,
+  genres: [],
+  rating: null,
+  emotions: [],
+  platform: null,
+  reviewText: null,
+  watchStatus: "TO_WATCH",
+};
+
 interface PageData {
   key: string;
   logs: WatchLogDTO[];
@@ -48,10 +60,14 @@ interface PageData {
 export default function LibraryClient({
   collections,
   customTags,
+  mode = "library",
 }: {
   collections: { id: string; title: string }[];
   customTags: string[];
+  /** The watchlist is the library locked to films you haven't seen yet. */
+  mode?: "library" | "watchlist";
 }) {
+  const isWatchlist = mode === "watchlist";
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -69,14 +85,14 @@ export default function LibraryClient({
       : sort === "title" ? "asc" : "desc";
     return {
       q: get("q"),
-      status: get("status"),
+      status: isWatchlist ? "TO_WATCH" : get("status"),
       genre: get("genre"),
       emotion: get("emotion"),
       platform: get("platform"),
       sort,
       order,
     };
-  }, [searchParams]);
+  }, [searchParams, isWatchlist]);
 
   const [reloadToken, setReloadToken] = useState(0);
   const [page, setPage] = useState<PageData | null>(null);
@@ -217,7 +233,7 @@ export default function LibraryClient({
   };
 
   const emotions = [...new Set([...DEFAULT_EMOTIONS, ...customTags])];
-  const activeFilters = FILTER_KEYS.filter((k) => filters[k]);
+  const activeFilters = FILTER_KEYS.filter((k) => filters[k] && !(isWatchlist && k === "status"));
   const visibleLogs = page && !isLoading ? page.logs.filter((l) => !hiddenIds.has(l.id)) : [];
   const total = page && !isLoading ? page.total - hiddenIds.size : 0;
   const filterLabel = (key: FilterKey) =>
@@ -227,7 +243,8 @@ export default function LibraryClient({
     <div className="library">
       <header className="page-header page-header-row">
         <div>
-          <h1>Library</h1>
+          <p className="eyebrow">{isWatchlist ? "Up next" : "Everything you've logged"}</p>
+          <h1>{isWatchlist ? "Watchlist" : "Library"}</h1>
           <p className="page-subtitle" aria-live="polite">
             {isLoading ? "Loading…" : `${total} ${total === 1 ? "film" : "films"}${activeFilters.length ? " match" : ""}`}
           </p>
@@ -236,13 +253,13 @@ export default function LibraryClient({
           <div className="search-field">
             <Icon name="search" size={18} />
             <label htmlFor="library-search" className="visually-hidden">
-              Search your library
+              {isWatchlist ? "Search your watchlist" : "Search your library"}
             </label>
             <input
               id="library-search"
               type="search"
               className="form-input"
-              placeholder="Search titles…"
+              placeholder={isWatchlist ? "Search your watchlist…" : "Search titles…"}
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
             />
@@ -262,14 +279,16 @@ export default function LibraryClient({
 
       {showFilters && (
         <div id="library-filters" className="filter-panel">
-          <div className="filter-group">
-            <label htmlFor="f-status">Status</label>
-            <select id="f-status" className="form-select" value={filters.status} onChange={(e) => setParams({ status: e.target.value || null })}>
-              <option value="">All</option>
-              <option value="WATCHED">Watched</option>
-              <option value="TO_WATCH">To watch</option>
-            </select>
-          </div>
+          {!isWatchlist && (
+            <div className="filter-group">
+              <label htmlFor="f-status">Status</label>
+              <select id="f-status" className="form-select" value={filters.status} onChange={(e) => setParams({ status: e.target.value || null })}>
+                <option value="">All</option>
+                <option value="WATCHED">Watched</option>
+                <option value="TO_WATCH">To watch</option>
+              </select>
+            </div>
+          )}
           <div className="filter-group">
             <label htmlFor="f-genre">Genre</label>
             <select id="f-genre" className="form-select" value={filters.genre} onChange={(e) => setParams({ genre: e.target.value || null })}>
@@ -355,6 +374,16 @@ export default function LibraryClient({
                 onEdit={() => openEntryDialog({ initialData: toFormData(log), onSaved: reload })}
                 onDelete={() => handleDelete(log)}
                 onAddToList={() => setListTarget(log)}
+                onMarkSeen={
+                  log.watchStatus === "TO_WATCH"
+                    ? () =>
+                        openEntryDialog({
+                          title: `Log “${log.title}”`,
+                          initialData: { ...toFormData(log), watchStatus: "WATCHED", watchedAt: null },
+                          onSaved: reload,
+                        })
+                    : undefined
+                }
               />
             ))}
           </div>
@@ -389,11 +418,39 @@ export default function LibraryClient({
             </>
           ) : (
             <>
-              <p>Your library is empty. Every film you log will appear here.</p>
-              <button type="button" className="btn btn-primary" onClick={() => openEntryDialog({ onSaved: reload })}>
-                <Icon name="plus" size={18} />
-                Log your first film
-              </button>
+              {isWatchlist ? (
+                <>
+                  <p>Nothing on your watchlist yet. Find something in Discover, or add a film you mean to see.</p>
+                  <div className="empty-actions">
+                    <Link href="/discover" className="btn btn-primary">
+                      <Icon name="sparkle" size={18} />
+                      Discover films
+                    </Link>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() =>
+                        openEntryDialog({
+                          title: "Add to watchlist",
+                          initialData: emptyWatchlistEntry,
+                          onSaved: reload,
+                        })
+                      }
+                    >
+                      <Icon name="plus" size={18} />
+                      Add a film
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p>Your library is empty. Every film you log will appear here.</p>
+                  <button type="button" className="btn btn-primary" onClick={() => openEntryDialog({ onSaved: reload })}>
+                    <Icon name="plus" size={18} />
+                    Log your first film
+                  </button>
+                </>
+              )}
             </>
           )}
         </div>

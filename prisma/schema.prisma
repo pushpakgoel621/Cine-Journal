@@ -117,6 +117,7 @@ model WatchLog {
   platform    String?
   reviewText  String?
   watchStatus WatchStatus @default(TO_WATCH)
+  rewatch     Boolean     @default(false)
   watchedAt   DateTime?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
@@ -130,5 +131,27 @@ model WatchLog {
   @@index([rating])
   @@index([genre])
   @@index([userId, watchStatus])
+  @@index([userId, watchedAt])
   @@map("watch_logs")
+}
+
+// Shared cache of TMDb film details, refreshed about once a week.
+model Film {
+  tmdbId       Int      @id
+  title        String
+  releaseDate  String?
+  year         Int?
+  runtime      Int?
+  overview     String?
+  tagline      String?
+  posterPath   String?
+  backdropPath String?
+  genres       String[] @default([])
+  directors    String[] @default([])
+  cast         Json     @default("[]")
+  trailerKey   String?
+  providers    Json     @default("{}")
+  fetchedAt    DateTime @default(now())
+
+  @@map("films")
 }

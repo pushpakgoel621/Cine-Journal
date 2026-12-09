@@ -27,6 +27,20 @@ const PATHS = {
   quill: "M20 4C11 5 6 11 5 20M5 20l4-4M14 4c0 6-3 9-9 10",
   ticket: "M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3zM14 4v16",
   sparkle: "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
+  compass: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM15.5 8.5l-2 5-5 2 2-5z",
+  bookmark: "M6 4h12v17l-6-4-6 4z",
+  play: "M7 4.5v15l13-7.5z",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2",
+  shuffle: "M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3",
+  chevronLeft: "M15 5l-7 7 7 7",
+  chevronRight: "M9 5l7 7-7 7",
+  chevronDown: "M5 9l7 7 7-7",
+  download: "M12 4v12M7 11l5 5 5-5M4 20h16",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.9-.9z",
+  tv: "M3 6h18v12H3zM8 21h8M12 18v3",
+  bell: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0",
+  external: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
 } as const;
 
 export type IconName = keyof typeof PATHS;

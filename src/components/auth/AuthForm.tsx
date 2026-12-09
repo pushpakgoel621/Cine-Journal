@@ -31,10 +31,12 @@ export default function AuthForm({ mode, callbackUrl }: { mode: "login" | "signu
     <main id="main" className="auth-page">
       <div className="auth-card">
         <Link href="/" className="brand brand-center">
-          <span className="brand-name">CineJournal</span>
-          <span className="brand-tagline">A film diary</span>
+          <span className="brand-mark" aria-hidden="true" />
+          <span className="brand-name">
+            Cine<span>Journal</span>
+          </span>
         </Link>
-        <h1 className="auth-title">{isSignup ? "Begin your diary" : "Welcome back"}</h1>
+        <h1 className="auth-title">{isSignup ? "Grab your ticket" : "Welcome back"}</h1>
 
         <form action={action} className="auth-form" noValidate>
           {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}

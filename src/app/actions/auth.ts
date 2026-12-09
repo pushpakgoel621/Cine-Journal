@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { signIn } from "@/lib/auth";
+import { signIn, signOut } from "@/lib/auth";
 import { SignupSchema, LoginSchema } from "@/lib/validations";
 import { isUniqueViolation } from "@/lib/api";
 import { z } from "zod";
@@ -98,4 +98,8 @@ export async function login(_prevState: AuthState, formData: FormData): Promise<
 
 export async function googleSignIn(formData: FormData) {
   await signIn("google", { redirectTo: safeCallbackUrl(formData.get("callbackUrl")) });
+}
+
+export async function signOutAction() {
+  await signOut({ redirectTo: "/login" });
 }

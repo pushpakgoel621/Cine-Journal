@@ -1,18 +1,21 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import Poster from "@/components/Poster";
 import Icon from "@/components/Icon";
 import { Stars } from "@/components/StarRating";
 
 export interface MovieCardData {
   id: string;
+  tmdbId?: number | null;
   title: string;
   posterUrl: string | null;
   genre: string | null;
   genres?: string[];
   rating: number | null;
   watchStatus: "WATCHED" | "TO_WATCH";
+  rewatch?: boolean;
   watchedAt: string | null;
   emotions?: string[];
   platform?: string | null;
@@ -32,6 +35,7 @@ export default function MovieCard({
   onEdit,
   onDelete,
   onAddToList,
+  onMarkSeen,
   deleteLabel = "Delete",
   priority = false,
 }: {
@@ -39,13 +43,15 @@ export default function MovieCard({
   onEdit?: () => void;
   onDelete?: () => void;
   onAddToList?: () => void;
+  /** Shown for watchlist films: log it as watched. */
+  onMarkSeen?: () => void;
   /** Name of the delete action, e.g. "Remove from list". */
   deleteLabel?: string;
   priority?: boolean;
 }) {
   const [isFlipped, setIsFlipped] = useState(false);
   const genres = log.genres?.length ? log.genres : log.genre ? [log.genre] : [];
-  const hasActions = !!(onEdit || onDelete || onAddToList);
+  const hasActions = !!(onEdit || onDelete || onAddToList || onMarkSeen);
 
   return (
     <article className={`movie-card ${isFlipped ? "is-flipped" : ""}`}>
@@ -60,7 +66,8 @@ export default function MovieCard({
             <span className="poster-frame">
               <span className="poster">
                 <Poster src={log.posterUrl} title={log.title} priority={priority} />
-                {log.watchStatus === "TO_WATCH" && <span className="poster-badge">To watch</span>}
+                {log.watchStatus === "TO_WATCH" && <span className="poster-badge">Watchlist</span>}
+                {log.rewatch && <span className="poster-badge poster-badge-alt">Rewatch</span>}
                 {log.rating != null && (
                   <span className="poster-rating">
                     <span aria-hidden="true">★</span> {log.rating}
@@ -108,15 +115,28 @@ export default function MovieCard({
             <p className="movie-card-feelings">Felt {log.emotions.slice(0, 4).join(" · ").toLowerCase()}</p>
           )}
           {log.reviewText && <p className="movie-card-review">{log.reviewText}</p>}
-          <button type="button" className="btn btn-ghost btn-sm movie-card-back-btn" onClick={() => setIsFlipped(false)}>
-            <Icon name="flip" size={16} />
-            Back to poster
-          </button>
+          <div className="movie-card-back-actions">
+            {log.tmdbId != null && (
+              <Link href={`/film/${log.tmdbId}`} className="btn btn-secondary btn-sm">
+                <Icon name="film" size={16} />
+                Film page
+              </Link>
+            )}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsFlipped(false)}>
+              <Icon name="flip" size={16} />
+              Back
+            </button>
+          </div>
         </div>
       </div>
 
       {hasActions && !isFlipped && (
         <div className="movie-card-actions">
+          {onMarkSeen && (
+            <button type="button" className="icon-btn icon-btn-primary" onClick={onMarkSeen} aria-label={`Mark ${log.title} as seen`} title="Mark as seen">
+              <Icon name="check" size={18} />
+            </button>
+          )}
           {onAddToList && (
             <button type="button" className="icon-btn" onClick={onAddToList} aria-label={`Add ${log.title} to a list`} title="Add to a list">
               <Icon name="listAdd" size={18} />

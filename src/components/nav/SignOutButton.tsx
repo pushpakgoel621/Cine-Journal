@@ -1,15 +1,10 @@
-import { signOut } from "@/lib/auth";
+import { signOutAction } from "@/app/actions/auth";
 import Icon from "@/components/Icon";
 
-export default function SignOutButton({ className = "" }: { className?: string }) {
+export default function SignOutButton({ className = "btn btn-ghost" }: { className?: string }) {
   return (
-    <form
-      action={async () => {
-        "use server";
-        await signOut({ redirectTo: "/login" });
-      }}
-    >
-      <button type="submit" className={`btn btn-ghost ${className}`}>
+    <form action={signOutAction}>
+      <button type="submit" className={className}>
         <Icon name="logout" size={18} />
         Sign out
       </button>

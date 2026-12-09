@@ -50,6 +50,7 @@ export default function AddEntryForm({
   const [platform, setPlatform] = useState(initialData?.platform ?? "");
   const [reviewText, setReviewText] = useState(initialData?.reviewText ?? "");
   const [watchedOn, setWatchedOn] = useState(toDateInput(initialData?.watchedAt));
+  const [rewatch, setRewatch] = useState(initialData?.rewatch ?? false);
 
   const posterUrl = customPoster ?? tmdbPoster;
   const hasMovie = title.trim().length > 0;
@@ -115,6 +116,7 @@ export default function AddEntryForm({
       platform: watched ? platform || null : null,
       reviewText: watched ? reviewText.trim() || null : null,
       watchStatus,
+      rewatch: watched && rewatch,
       watchedAt,
     };
 
@@ -124,19 +126,22 @@ export default function AddEntryForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(res.status === 409 && data?.error ? data.error : "Couldn't save the entry. Please try again.");
+      }
 
       addToast(
         isEditing
           ? `“${body.title}” updated`
           : watched
-            ? `“${body.title}” added to your journal`
+            ? `“${body.title}” logged`
             : `“${body.title}” added to your watchlist`,
         "success"
       );
       onSuccess?.();
-    } catch {
-      addToast("Couldn't save the entry. Please try again.", "error");
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : "Couldn't save the entry. Please try again.", "error");
     } finally {
       setIsSubmitting(false);
     }
@@ -302,6 +307,13 @@ export default function AddEntryForm({
             </div>
           </div>
 
+          <label className="check-row">
+            <input type="checkbox" checked={rewatch} onChange={(e) => setRewatch(e.target.checked)} />
+            <span>
+              <Icon name="flip" size={16} /> I&apos;ve seen it before — this is a rewatch
+            </span>
+          </label>
+
           <FeelingsPanel
             selected={emotions}
             onChange={setEmotions}
@@ -361,7 +373,7 @@ export default function AddEntryForm({
             : isEditing
               ? "Save changes"
               : watchStatus === "WATCHED"
-                ? "Add to journal"
+                ? "Log it"
                 : "Add to watchlist"}
         </button>
       </div>

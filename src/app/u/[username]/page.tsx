@@ -80,7 +80,7 @@ export default async function PublicProfilePage({ params }: Props) {
           </div>
         </div>
 
-        <StatsRow stats={stats} showMonth={false} />
+        <StatsRow stats={stats} variant="public" />
 
         <section className="section" aria-labelledby="lists-heading">
           <div className="section-heading">

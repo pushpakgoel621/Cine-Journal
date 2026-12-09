@@ -3,7 +3,9 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import ProfileSettingsForm from "@/components/profile/ProfileSettingsForm";
-import ThemeSwitcher from "@/components/ThemeSwitcher";
+import RegionSetting from "@/components/profile/RegionSetting";
+import { readPreferences } from "@/lib/preferences";
+import { getRegion, getTimeZone } from "@/lib/locale";
 import SignOutButton from "@/components/nav/SignOutButton";
 import StatsRow from "@/components/StatsRow";
 import { getUserStats } from "@/lib/stats";
@@ -17,26 +19,45 @@ export default async function ProfilePage() {
   const session = await auth();
   const userId = session!.user!.id!;
 
+  const timeZone = await getTimeZone();
   const [user, stats] = await Promise.all([
     prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { id: true, displayName: true, username: true, email: true, image: true, coverImage: true },
+      select: {
+        id: true,
+        displayName: true,
+        username: true,
+        email: true,
+        image: true,
+        coverImage: true,
+        preferences: true,
+      },
     }),
-    getUserStats(userId),
+    getUserStats(userId, timeZone),
   ]);
+  const savedRegion = readPreferences(user.preferences).region ?? null;
+  const detectedRegion = await getRegion(null);
 
   return (
     <div className="profile-page">
-      <ProfileSettingsForm user={user} />
+      <ProfileSettingsForm
+        user={{
+          id: user.id,
+          displayName: user.displayName,
+          username: user.username,
+          email: user.email,
+          image: user.image,
+          coverImage: user.coverImage,
+        }}
+      />
 
       <StatsRow stats={stats} />
 
-      <section className="card" aria-labelledby="appearance-heading">
-        <h2 id="appearance-heading" className="card-title">
-          Appearance
+      <section className="card" id="region" aria-labelledby="region-heading">
+        <h2 id="region-heading" className="card-title">
+          Where you watch
         </h2>
-        <p className="card-text">Choose how CineJournal looks. It&apos;s saved to your account.</p>
-        <ThemeSwitcher />
+        <RegionSetting saved={savedRegion} detected={detectedRegion} />
       </section>
 
       <section className="card" aria-labelledby="account-heading">
@@ -52,7 +73,7 @@ export default async function ProfilePage() {
             </>
           )}
         </p>
-        <SignOutButton className="btn-secondary-outline" />
+        <SignOutButton className="btn btn-secondary" />
       </section>
     </div>
   );

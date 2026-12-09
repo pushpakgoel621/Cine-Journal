@@ -3,11 +3,14 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { readPreferences } from "@/lib/preferences";
+import { getTimeZone } from "@/lib/locale";
+import { zonedParts } from "@/lib/dates";
 import NavLinks from "@/components/nav/NavLinks";
-import SignOutButton from "@/components/nav/SignOutButton";
+import HeaderSearch from "@/components/nav/HeaderSearch";
+import UserMenu from "@/components/nav/UserMenu";
 import { EntryDialogProvider } from "@/components/logging/EntryDialogProvider";
-import Avatar from "@/components/Avatar";
-import ThemeSync from "@/components/ThemeSync";
+import { LogFilmButton } from "@/components/dashboard/DashboardActions";
+import TimeZoneSync from "@/components/TimeZoneSync";
 
 export default async function AuthenticatedLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();
@@ -15,38 +18,41 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
     redirect("/login");
   }
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.id },
-    select: { displayName: true, username: true, image: true, preferences: true },
-  });
+  const [user, timeZone] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { displayName: true, username: true, image: true, preferences: true },
+    }),
+    getTimeZone(),
+  ]);
   if (!user) {
     redirect("/login");
   }
-  const { customTags = [], theme } = readPreferences(user.preferences);
+  const { customTags = [] } = readPreferences(user.preferences);
+  const { year } = zonedParts(new Date(), timeZone);
 
   return (
     <EntryDialogProvider initialCustomTags={customTags}>
-      <ThemeSync savedTheme={theme} />
+      <TimeZoneSync serverTimeZone={timeZone} />
       <div className="app-layout">
-        <aside className="sidebar">
-          <Link href="/dashboard" className="brand">
-            <span className="brand-name">CineJournal</span>
-            <span className="brand-tagline">A film diary</span>
-          </Link>
-          <nav className="sidebar-nav" aria-label="Main">
-            <NavLinks variant="sidebar" />
-          </nav>
-          <div className="sidebar-footer">
-            <Link href="/profile" className="sidebar-user">
-              <Avatar src={user.image} name={user.displayName} size="sm" />
-              <span className="sidebar-user-text">
-                <span className="sidebar-user-name">{user.displayName}</span>
-                {user.username && <span className="sidebar-user-handle">@{user.username}</span>}
+        <header className="app-header">
+          <div className="app-header-inner">
+            <Link href="/dashboard" className="brand" aria-label="CineJournal home">
+              <span className="brand-mark" aria-hidden="true" />
+              <span className="brand-name">
+                Cine<span>Journal</span>
               </span>
             </Link>
-            <SignOutButton className="sidebar-signout" />
+            <nav className="top-nav" aria-label="Main">
+              <NavLinks variant="top" />
+            </nav>
+            <div className="app-header-tools">
+              <HeaderSearch />
+              <LogFilmButton className="btn btn-primary header-log-btn" />
+              <UserMenu name={user.displayName} username={user.username} image={user.image} year={year} />
+            </div>
           </div>
-        </aside>
+        </header>
 
         <main id="main" className="main-content">
           {children}

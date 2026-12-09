@@ -1,17 +1,21 @@
 # CineJournal
 
-A personal film diary. Log the films you watch with a rating, how they made you feel, where you saw them and what you thought; keep a watchlist; gather films into lists; and share a public profile.
+Log the films you watch, build a watchlist, see where to stream it, and get a year in review of your cinema life. Rate films, tag how they made you feel, track rewatches, gather films into lists, and share a public profile.
 
 Built with Next.js 16 (App Router), React 19, Auth.js v5, Prisma 6 and PostgreSQL.
 
 ## Features
 
-- **Journal entries** with half-star ratings, feelings (including your own saved ones), platform, watch date and review.
-- **Film search** powered by TMDb, filling in title, genres and poster. Upload your own poster instead if you like.
-- **Library** with search, filters (status, genre, feeling, platform) and sorting, all kept in the URL.
-- **Dashboard** with stats, a Hall of Fame (4½ stars and up), your latest entry and your watchlist.
+- **Logging** with half-star ratings, feelings (including your own saved ones), platform, watch date, review and rewatches (detected automatically when you log a film again).
+- **Film pages** for every film: backdrop, director, cast, trailer, where to stream, rent or buy in your region, and your own history with it.
+- **Home**: the backdrop of your latest film, *Tonight's Pick* from your watchlist (with a shuffle), ticket-stub stats (films, hours watched, average rating, this month, week streak, top genre), *Up Next* with streaming badges, release countdowns for watchlist films that aren't out yet, a ranked Hall of Fame, this month as a film strip, and your year so far.
+- **Watchlist**, **Library** (search, filters and sorting kept in the URL) and a **Diary** calendar by month.
+- **Discover**: trending, in cinemas and coming soon in your region, and all-time greats, each one tap from your watchlist.
+- **Year in review** at `/recap/<year>` with a downloadable share card.
 - **Lists** you can keep private or show on your public profile at `/u/<username>`.
-- **Two themes**: *Traditional* (a paper film diary, the default) and *Modern* (dark and minimal), saved to your account.
+- **Global film search** in the header.
+
+Film details come from TMDb and are cached in the `films` table for a week. Entries logged before the cache existed are filled in automatically in the background when you open Home.
 
 ## Getting started
 
@@ -37,7 +41,14 @@ Built with Next.js 16 (App Router), React 19, Auth.js v5, Prisma 6 and PostgreSQ
 
 ### Upgrading an existing database
 
-Databases created before December 2026 were partly built with `prisma db push`. The migration `20261208120000_sync_collections_and_profile` brings the history up to date and is written to be safe when its tables and columns already exist, so `npx prisma migrate deploy` works on those databases too.
+Databases created before December 2026 were built with `prisma db push`, so they have no migration history. On such a database, first mark the original migration as already applied, then deploy the rest:
+
+```bash
+npx prisma migrate resolve --applied 20260320174456_init
+npx prisma migrate deploy
+```
+
+The later migrations are written to be safe when their tables and columns already exist. Check with `npx prisma migrate status`.
 
 ## Scripts
 
@@ -54,14 +65,18 @@ Databases created before December 2026 were partly built with `prisma db push`. 
 ```
 prisma/              schema and migrations
 src/app/             routes (App Router)
-  (authenticated)/   signed-in pages: dashboard, library, my-list, profile
+  (authenticated)/   signed-in pages: dashboard, library, watchlist, diary,
+                     discover, film/[tmdbId], recap/[year], my-list, profile
   api/               route handlers
   lists/[id]/        a single list (public or owner-only)
   u/[username]/      public profiles
 src/components/      UI components
-src/lib/             auth, database, validation, TMDb, shared constants
+src/lib/             auth, database, validation, TMDb and the film cache,
+                     time-zone date maths, stats, recap, shared constants
 src/proxy.ts         early redirects for signed-out visitors
-src/app/globals.css  both themes and all styles
+src/app/globals.css  the cinema theme and all styles
 ```
 
-Theme tokens live at the top of `globals.css`. Components only use tokens, and each section ends with its theme-specific rules.
+Colour, type and spacing tokens live at the top of `globals.css`.
+
+Dates such as "this month", the diary and streaks follow the viewer's time zone, which the browser reports in a cookie. Region (for streaming services and release dates) comes from the profile setting, then the browser's language, then `DEFAULT_REGION`.

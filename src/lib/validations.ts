@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { THEMES } from "@/lib/constants";
 
 export const SignupSchema = z.object({
   displayName: z
@@ -32,6 +31,7 @@ export const WatchLogCreateSchema = z.object({
   platform: z.string().max(50).optional().nullable(),
   reviewText: z.string().max(5000).optional().nullable(),
   watchStatus: z.enum(["WATCHED", "TO_WATCH"]).default("WATCHED"),
+  rewatch: z.boolean().default(false),
   watchedAt: z.iso.datetime().optional().nullable(),
 });
 
@@ -46,6 +46,7 @@ export const WatchLogUpdateSchema = z.object({
   platform: z.string().max(50).optional().nullable(),
   reviewText: z.string().max(5000).optional().nullable(),
   watchStatus: z.enum(["WATCHED", "TO_WATCH"]).optional(),
+  rewatch: z.boolean().optional(),
   watchedAt: z.iso.datetime().optional().nullable(),
 });
 
@@ -70,7 +71,11 @@ export const ProfileUpdateSchema = z.object({
 });
 
 export const PreferencesSchema = z.object({
-  theme: z.enum(THEMES).optional(),
+  region: z
+    .string()
+    .regex(/^[A-Z]{2}$/, "Choose a region")
+    .optional()
+    .nullable(),
   customTags: z.array(tag).max(50).optional(),
 });
 
