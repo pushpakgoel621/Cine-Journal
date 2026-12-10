@@ -175,7 +175,7 @@ export default function CollectionListClient({ initialCollections }: { initialCo
       )}
 
       {collections.length > 0 && (
-        <p className="form-hint">Add films to a list from the Library, using the list button on each poster.</p>
+        <p className="form-hint">Open a list and press “Add films”, or use the list button on any poster in your library.</p>
       )}
 
       {toDelete && (

@@ -184,16 +184,23 @@ export default function LibraryClient({
   // once the undo window has passed.
   const handleDelete = (log: WatchLogDTO) => {
     setHiddenIds((prev) => new Set(prev).add(log.id));
-    const restore = () =>
+    // If the tab is closed during the undo window, send the delete on the way out.
+    const flush = () => void fetch(`/api/watchlogs/${log.id}`, { method: "DELETE", keepalive: true });
+    window.addEventListener("pagehide", flush);
+    const stopFlush = () => window.removeEventListener("pagehide", flush);
+    const restore = () => {
+      stopFlush();
       setHiddenIds((prev) => {
         const next = new Set(prev);
         next.delete(log.id);
         return next;
       });
+    };
     addToast(`“${log.title}” deleted`, "info", {
       duration: 6000,
       action: { label: "Undo", onClick: restore },
       onExpire: async () => {
+        stopFlush();
         try {
           const res = await fetch(`/api/watchlogs/${log.id}`, { method: "DELETE" });
           if (!res.ok && res.status !== 404) throw new Error();

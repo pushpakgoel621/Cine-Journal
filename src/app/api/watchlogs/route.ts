@@ -29,6 +29,8 @@ export async function GET(request: NextRequest) {
   if (emotion) where.emotions = { has: emotion };
   const platform = params.get("platform");
   if (platform) where.platform = platform;
+  const tmdbId = Number(params.get("tmdbId"));
+  if (Number.isInteger(tmdbId) && tmdbId > 0) where.tmdbId = tmdbId;
   const q = params.get("q")?.trim();
   if (q) where.title = { contains: q, mode: "insensitive" };
 

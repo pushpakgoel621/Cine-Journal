@@ -32,6 +32,8 @@ export default function AddEntryForm({
   onCancel,
 }: AddEntryFormProps) {
   const isEditing = !!initialData?.id;
+  // An entry with no watch date is a watchlist film being logged for the first time.
+  const isLogging = !isEditing || !initialData?.watchedAt;
   const { addToast } = useToast();
   const formId = useId();
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -132,10 +134,10 @@ export default function AddEntryForm({
       }
 
       addToast(
-        isEditing
-          ? `“${body.title}” updated`
-          : watched
-            ? `“${body.title}” logged`
+        watched && isLogging
+          ? `“${body.title}” logged`
+          : isEditing
+            ? `“${body.title}” updated`
             : `“${body.title}” added to your watchlist`,
         "success"
       );
@@ -370,10 +372,10 @@ export default function AddEntryForm({
         >
           {isSubmitting
             ? "Saving…"
-            : isEditing
-              ? "Save changes"
-              : watchStatus === "WATCHED"
-                ? "Log it"
+            : watchStatus === "WATCHED" && isLogging
+              ? "Log it"
+              : isEditing
+                ? "Save changes"
                 : "Add to watchlist"}
         </button>
       </div>

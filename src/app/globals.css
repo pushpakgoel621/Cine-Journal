@@ -657,6 +657,31 @@ img.poster-img { position: absolute; inset: 0; width: 100%; height: 100%; }
   font-weight: 700;
 }
 
+/* ---------- Library tabs, adding to lists, password field ---------- */
+
+.library-tabs { display: flex; gap: 6px; margin-bottom: 24px; overflow-x: auto; padding: 4px; border-radius: 999px; background: var(--bg-sunken); border: 1px solid var(--border); width: fit-content; max-width: 100%; scrollbar-width: none; flex-shrink: 0; }
+.standalone-inner .library-tabs { margin-bottom: 0; }
+.library-tab { display: inline-flex; align-items: center; gap: 7px; padding: 8px 16px; border-radius: 999px; color: var(--text-3); font-size: 0.9rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.library-tab:hover { color: var(--text); }
+.library-tab.is-active { background: var(--grad); color: #fff; }
+@media (max-width: 480px) {
+  .library-tabs { width: 100%; justify-content: space-between; gap: 0; }
+  .library-tab { padding: 8px 10px; font-size: 0.82rem; }
+  .library-tab svg { display: none; }
+}
+
+.add-films { display: flex; flex-direction: column; gap: 18px; }
+.add-films-list { display: flex; flex-direction: column; gap: 8px; }
+.add-films-list li { display: flex; align-items: center; gap: 12px; }
+.add-films-thumb { flex: 0 0 40px; }
+.add-films-title { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+
+.password-field { position: relative; }
+.password-field .form-input { padding-right: 52px; }
+.password-field input::-ms-reveal { display: none; }
+.password-toggle { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-3); }
+.password-toggle:hover { color: var(--text); }
+
 /* ---------- Movie grid and cards ---------- */
 
 .movie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 32px 22px; }
@@ -710,19 +735,11 @@ img.poster-img { position: absolute; inset: 0; width: 100%; height: 100%; }
   display: flex;
   flex-direction: column;
   gap: 6px;
-  opacity: 0;
-  transition: opacity 0.2s;
 }
-.movie-card:hover .movie-card-actions,
-.movie-card:focus-within .movie-card-actions { opacity: 1; }
 .movie-card-actions .icon-btn { width: 36px; height: 36px; background: rgba(8, 7, 15, 0.75); color: #fff; backdrop-filter: blur(6px); }
 .movie-card-actions .icon-btn:hover { background: rgba(8, 7, 15, 0.95); }
 .movie-card-actions .icon-btn-primary { background: var(--grad); }
 .movie-card-actions .icon-btn-danger:hover { background: var(--danger); color: #1a0005; }
-@media (hover: none) {
-  .movie-card-actions { opacity: 1; }
-}
-
 .load-more { display: flex; justify-content: center; padding: 32px 0; }
 
 /* Shelf (older pages) */
@@ -1190,7 +1207,7 @@ img.poster-img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .calendar-day { position: relative; z-index: 2; display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 6px; font-family: var(--font-display); font-size: 1.15rem; line-height: 1.2; color: var(--text-3); }
 .calendar-cell.has-films .calendar-day { background: rgba(8, 7, 15, 0.85); color: var(--gold); }
 .calendar-cell.is-today .calendar-day { background: var(--coral); color: #1a0010; }
-.calendar-poster { position: absolute; inset: 0; border-radius: var(--radius-sm); transition: transform 0.2s var(--ease); }
+.calendar-poster { position: absolute; inset: 0; aspect-ratio: auto; border-radius: var(--radius-sm); transition: transform 0.2s var(--ease); }
 .calendar-poster:hover { transform: scale(1.04); z-index: 3; box-shadow: var(--shadow-pop); }
 .calendar-more { position: absolute; right: 6px; bottom: 6px; padding: 2px 8px; border-radius: 999px; background: var(--grad); color: #fff; font-size: 0.75rem; font-weight: 700; }
 
@@ -1665,4 +1682,9 @@ a.diary-entry:hover { color: var(--text); border-color: var(--border-strong); ba
   .ranked-link:hover .ranked-poster,
   .calendar-poster:hover,
   .fab:hover { transform: none; }
+}
+
+/* Very narrow phones: keep just the logo mark so the film search has room. */
+@media (max-width: 400px) {
+  .app-header .brand-name { display: none; }
 }

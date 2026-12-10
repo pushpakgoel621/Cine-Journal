@@ -6,6 +6,9 @@ import { prisma } from "@/lib/db";
 import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
 import ListItemsClient from "@/components/collections/ListItemsClient";
+import ListSettings from "@/components/collections/ListSettings";
+import LibraryTabs from "@/components/library/LibraryTabs";
+import AppShell from "@/components/AppShell";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -20,7 +23,7 @@ async function getVisibleCollection(id: string) {
           // Only what's safe to show anyone: no review text.
           select: {
             watchLog: {
-              select: { id: true, title: true, posterUrl: true, genre: true, genres: true, rating: true, watchStatus: true, watchedAt: true },
+              select: { id: true, tmdbId: true, title: true, posterUrl: true, genre: true, genres: true, rating: true, watchStatus: true, watchedAt: true },
             },
           },
         },
@@ -30,7 +33,7 @@ async function getVisibleCollection(id: string) {
   ]);
   const isOwner = !!collection && session?.user?.id === collection.userId;
   if (!collection || (!collection.isPublic && !isOwner)) return null;
-  return { collection, isOwner };
+  return { collection, isOwner, userId: session?.user?.id };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -46,11 +49,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function ListPage({ params }: Props) {
   const result = await getVisibleCollection((await params).id);
   if (!result) notFound();
-  const { collection, isOwner } = result;
+  const { collection, isOwner, userId } = result;
 
-  return (
-    <div className="standalone-page">
+  const content = (
+    <>
       <div className="standalone-inner">
+        {isOwner && <LibraryTabs />}
         <nav className="back-link">
           <Link href={isOwner ? "/my-list" : collection.user.username ? `/u/${collection.user.username}` : "/"}>
             <Icon name="arrowLeft" size={18} />
@@ -69,6 +73,14 @@ export default async function ListPage({ params }: Props) {
             <Avatar src={collection.user.image} name={collection.user.displayName} size="sm" />
             Kept by {collection.user.displayName}
           </p>
+          {isOwner && (
+            <ListSettings
+              id={collection.id}
+              title={collection.title}
+              description={collection.description}
+              isPublic={collection.isPublic}
+            />
+          )}
         </header>
 
         <ListItemsClient
@@ -80,6 +92,9 @@ export default async function ListPage({ params }: Props) {
           }))}
         />
       </div>
-    </div>
+    </>
   );
+
+  // Signed-in visitors keep the site navigation; everyone else gets the bare public page.
+  return userId ? <AppShell userId={userId}>{content}</AppShell> : <div className="standalone-page">{content}</div>;
 }

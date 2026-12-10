@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { googleSignIn, login, signup, type AuthState } from "@/app/actions/auth";
 
 const GOOGLE_PATHS = [
@@ -22,10 +23,25 @@ function FieldError({ errors, id }: { errors?: string[]; id: string }) {
   );
 }
 
-export default function AuthForm({ mode, callbackUrl }: { mode: "login" | "signup"; callbackUrl?: string }) {
+export default function AuthForm({
+  mode,
+  callbackUrl,
+  initialError,
+}: {
+  mode: "login" | "signup";
+  callbackUrl?: string;
+  /** A problem carried back from an outside sign-in, such as Google. */
+  initialError?: string;
+}) {
+  // Controlled, so a failed attempt doesn't wipe what was typed.
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const isSignup = mode === "signup";
   const [state, action, pending] = useActionState<AuthState, FormData>(isSignup ? signup : login, null);
   const errors = state?.fieldErrors ?? {};
+  const formError = state ? state.error : initialError;
 
   return (
     <main id="main" className="auth-page">
@@ -40,9 +56,9 @@ export default function AuthForm({ mode, callbackUrl }: { mode: "login" | "signu
 
         <form action={action} className="auth-form" noValidate>
           {callbackUrl && <input type="hidden" name="callbackUrl" value={callbackUrl} />}
-          {state?.error && (
+          {formError && (
             <p className="form-alert" role="alert">
-              {state.error}
+              {formError}
             </p>
           )}
 
@@ -56,6 +72,8 @@ export default function AuthForm({ mode, callbackUrl }: { mode: "login" | "signu
                 name="displayName"
                 type="text"
                 className="form-input"
+                value={displayName}
+                onChange={(e) => setDisplayName(e.target.value)}
                 required
                 autoComplete="name"
                 aria-invalid={!!errors.displayName}
@@ -74,6 +92,8 @@ export default function AuthForm({ mode, callbackUrl }: { mode: "login" | "signu
               name="email"
               type="email"
               className="form-input"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
               required
               autoComplete="email"
@@ -87,16 +107,32 @@ export default function AuthForm({ mode, callbackUrl }: { mode: "login" | "signu
             <label htmlFor="password" className="form-label">
               Password
             </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              className="form-input"
-              required
-              autoComplete={isSignup ? "new-password" : "current-password"}
-              aria-invalid={!!errors.password}
-              aria-describedby={isSignup ? "password-help" : errors.password ? "password-error" : undefined}
-            />
+            <div className="password-field">
+              <input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                className="form-input"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                autoComplete={isSignup ? "new-password" : "current-password"}
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={!!errors.password}
+                aria-describedby={isSignup ? "password-help" : errors.password ? "password-error" : undefined}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-controls="password"
+                title={showPassword ? "Hide password" : "Show password"}
+              >
+                <Icon name={showPassword ? "eyeOff" : "eye"} size={20} />
+              </button>
+            </div>
             {isSignup && !errors.password && (
               <p className="form-hint" id="password-help">
                 At least 8 characters, with a letter and a number.
