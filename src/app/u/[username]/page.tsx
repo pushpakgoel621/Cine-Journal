@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getUserStats } from "@/lib/stats";
 import { HALL_OF_FAME_MIN_RATING } from "@/lib/constants";
+import Banner from "@/components/profile/Banner";
 import Avatar from "@/components/Avatar";
 import Poster from "@/components/Poster";
 import StatsRow from "@/components/StatsRow";
@@ -64,12 +65,7 @@ export default async function PublicProfilePage({ params }: Props) {
   return (
     <div className="standalone-page">
       <div className="standalone-inner profile-page">
-        <div className={`profile-cover ${user.coverImage ? "" : "profile-cover-empty"}`}>
-          {user.coverImage && (
-            // eslint-disable-next-line @next/next/no-img-element -- user-chosen banner, any host
-            <img src={user.coverImage} alt="" className="profile-cover-img" />
-          )}
-        </div>
+        <Banner value={user.coverImage} />
         <div className="profile-identity">
           <div className="profile-avatar">
             <Avatar src={user.image} name={user.displayName} size="lg" />

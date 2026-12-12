@@ -1,3 +1,4 @@
+import { isValidBanner } from "@/lib/banners";
 import { z } from "zod";
 
 export const SignupSchema = z.object({
@@ -67,7 +68,11 @@ export const ProfileUpdateSchema = z.object({
     .optional()
     .nullable(),
   image: z.url({ protocol: /^https$/ }).optional().nullable(),
-  coverImage: z.url({ protocol: /^https$/ }).optional().nullable(),
+  coverImage: z
+    .string()
+    .refine(isValidBanner, "Choose a banner or upload an image")
+    .optional()
+    .nullable(),
 });
 
 export const PreferencesSchema = z.object({

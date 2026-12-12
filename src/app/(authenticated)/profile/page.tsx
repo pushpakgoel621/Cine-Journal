@@ -31,6 +31,7 @@ export default async function ProfilePage() {
         image: true,
         coverImage: true,
         preferences: true,
+        createdAt: true,
       },
     }),
     getUserStats(userId, timeZone),
@@ -48,6 +49,7 @@ export default async function ProfilePage() {
           email: user.email,
           image: user.image,
           coverImage: user.coverImage,
+          memberSince: user.createdAt.toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" }),
         }}
       />
 
