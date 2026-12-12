@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getUserStats } from "@/lib/stats";
 import { HALL_OF_FAME_MIN_RATING } from "@/lib/constants";
+import ShareProfile from "@/components/profile/ShareProfile";
 import Banner from "@/components/profile/Banner";
 import Avatar from "@/components/Avatar";
 import Poster from "@/components/Poster";
@@ -70,9 +71,12 @@ export default async function PublicProfilePage({ params }: Props) {
           <div className="profile-avatar">
             <Avatar src={user.image} name={user.displayName} size="lg" />
           </div>
-          <div>
+          <div className="profile-text">
             <h1 className="profile-name">{user.displayName}</h1>
             <p className="profile-handle">@{user.username}</p>
+          </div>
+          <div className="profile-actions">
+            <ShareProfile path={`/u/${user.username}`} name={user.displayName} />
           </div>
         </div>
 

@@ -7,6 +7,7 @@ import Avatar from "@/components/Avatar";
 import Icon from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import Banner from "@/components/profile/Banner";
+import ShareProfile from "@/components/profile/ShareProfile";
 import { BANNER_PRESETS, findPreset, presetValue } from "@/lib/banners";
 
 /** Shrinks big photos before upload: the host rejects request bodies over ~4.5 MB. */
@@ -133,15 +134,18 @@ export default function ProfileSettingsForm({ user }: { user: ProfileData }) {
             <Icon name="camera" size={16} label={uploading === "image" ? "Uploading photo" : "Change photo"} />
           </label>
         </div>
-        <div>
+        <div className="profile-text">
           <h1 className="profile-name">{user.displayName}</h1>
           {user.username && <p className="profile-handle">@{user.username}</p>}
           {user.memberSince && <p className="profile-since">Member since {user.memberSince}</p>}
         </div>
         {user.username && (
-          <Link href={`/u/${user.username}`} className="btn btn-secondary btn-sm profile-public-link">
-            View public page
-          </Link>
+          <div className="profile-actions">
+            <ShareProfile path={`/u/${user.username}`} name={user.displayName} />
+            <Link href={`/u/${user.username}`} className="btn btn-secondary btn-sm">
+              View public page
+            </Link>
+          </div>
         )}
       </div>
 
