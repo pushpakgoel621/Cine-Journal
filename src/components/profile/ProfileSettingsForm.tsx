@@ -119,6 +119,32 @@ export default function ProfileSettingsForm({ user }: { user: ProfileData }) {
         </div>
       </Banner>
 
+      <div className="profile-identity">
+        <div className="profile-avatar">
+          <Avatar src={image} name={displayName || user.displayName} size="lg" />
+          <label className="icon-btn icon-btn-solid file-btn profile-avatar-btn" title="Change photo">
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="visually-hidden"
+              onChange={(e) => handleUpload(e, "image")}
+              disabled={uploading !== null}
+            />
+            <Icon name="camera" size={16} label={uploading === "image" ? "Uploading photo" : "Change photo"} />
+          </label>
+        </div>
+        <div>
+          <h1 className="profile-name">{user.displayName}</h1>
+          {user.username && <p className="profile-handle">@{user.username}</p>}
+          {user.memberSince && <p className="profile-since">Member since {user.memberSince}</p>}
+        </div>
+        {user.username && (
+          <Link href={`/u/${user.username}`} className="btn btn-secondary btn-sm profile-public-link">
+            View public page
+          </Link>
+        )}
+      </div>
+
       {pickerOpen && (
         <div className="card banner-picker" id={`${formId}-banners`}>
           <h2 className="card-title">Pick a banner</h2>
@@ -164,32 +190,6 @@ export default function ProfileSettingsForm({ user }: { user: ProfileData }) {
           </div>
         </div>
       )}
-
-      <div className="profile-identity">
-        <div className="profile-avatar">
-          <Avatar src={image} name={displayName || user.displayName} size="lg" />
-          <label className="icon-btn icon-btn-solid file-btn profile-avatar-btn" title="Change photo">
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="visually-hidden"
-              onChange={(e) => handleUpload(e, "image")}
-              disabled={uploading !== null}
-            />
-            <Icon name="camera" size={16} label={uploading === "image" ? "Uploading photo" : "Change photo"} />
-          </label>
-        </div>
-        <div>
-          <h1 className="profile-name">{user.displayName}</h1>
-          {user.username && <p className="profile-handle">@{user.username}</p>}
-          {user.memberSince && <p className="profile-since">Member since {user.memberSince}</p>}
-        </div>
-        {user.username && (
-          <Link href={`/u/${user.username}`} className="btn btn-secondary btn-sm profile-public-link">
-            View public page
-          </Link>
-        )}
-      </div>
 
       <div className="card">
         <h2 className="card-title">Your details</h2>
