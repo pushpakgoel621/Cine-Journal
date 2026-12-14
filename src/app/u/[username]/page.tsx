@@ -119,7 +119,7 @@ export default async function PublicProfilePage({ params }: Props) {
                 <figure key={log.id} className="shelf-item">
                   <div className="poster-frame">
                     <div className="poster">
-                      <Poster src={log.posterUrl} title={log.title} sizes="180px" />
+                      <Poster src={log.posterUrl} title={log.title} sizes="(max-width: 768px) 45vw, 240px" />
                     </div>
                   </div>
                   <figcaption>

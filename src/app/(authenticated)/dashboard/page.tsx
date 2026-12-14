@@ -197,7 +197,7 @@ export default async function DashboardPage() {
                 {released.slice(0, 16).map(({ log, runtime, stream }) => (
                   <li key={log.id} className="rail-item">
                     <div className="rail-poster poster">
-                      <Poster src={log.posterUrl} title={log.title} sizes="160px" />
+                      <Poster src={log.posterUrl} title={log.title} sizes="(max-width: 768px) 45vw, 240px" />
                       {stream[0] && (
                         <span className="rail-provider" title={`Streaming on ${stream[0].name}`}>
                           {stream[0].logoUrl ? (
@@ -285,7 +285,7 @@ export default async function DashboardPage() {
                           {i + 1}
                         </span>
                         <span className="ranked-poster poster">
-                          <Poster src={log.posterUrl} title={log.title} sizes="120px" priority={i < 4} />
+                          <Poster src={log.posterUrl} title={log.title} sizes="(max-width: 768px) 45vw, 240px" priority={i < 4} />
                         </span>
                         <span className="ranked-title">{log.title}</span>
                         <Stars rating={log.rating ?? 0} />

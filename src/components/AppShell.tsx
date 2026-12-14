@@ -1,3 +1,4 @@
+import BrandMark from "@/components/BrandMark";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -33,7 +34,7 @@ export default async function AppShell({ userId, children }: { userId: string; c
         <header className="app-header">
           <div className="app-header-inner">
             <Link href="/dashboard" className="brand" aria-label="CineJournal home">
-              <span className="brand-mark" aria-hidden="true" />
+              <BrandMark />
               <span className="brand-name">
                 Cine<span>Journal</span>
               </span>

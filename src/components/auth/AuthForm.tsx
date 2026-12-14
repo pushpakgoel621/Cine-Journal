@@ -1,5 +1,6 @@
 "use client";
 
+import BrandMark from "@/components/BrandMark";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import Icon from "@/components/Icon";
@@ -47,7 +48,7 @@ export default function AuthForm({
     <main id="main" className="auth-page">
       <div className="auth-card">
         <Link href="/" className="brand brand-center">
-          <span className="brand-mark" aria-hidden="true" />
+          <BrandMark />
           <span className="brand-name">
             Cine<span>Journal</span>
           </span>

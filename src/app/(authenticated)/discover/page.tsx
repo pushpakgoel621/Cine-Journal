@@ -37,7 +37,7 @@ function Rail({
           <li key={m.tmdbId} className="rail-item">
             <div className="rail-poster poster">
               <Link href={`/film/${m.tmdbId}`} className="rail-link" aria-label={`${m.title}${m.year ? ` (${m.year})` : ""}`}>
-                <Poster src={m.posterUrl} title={m.title} sizes="160px" />
+                <Poster src={m.posterUrl} title={m.title} sizes="(max-width: 768px) 45vw, 240px" />
               </Link>
               <QuickAddButton movie={m} initialState={states.get(m.tmdbId) ?? "none"} />
             </div>

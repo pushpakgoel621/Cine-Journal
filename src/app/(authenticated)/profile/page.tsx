@@ -3,6 +3,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import ProfileSettingsForm from "@/components/profile/ProfileSettingsForm";
+import ThemePicker from "@/components/profile/ThemePicker";
 import RegionSetting from "@/components/profile/RegionSetting";
 import { readPreferences } from "@/lib/preferences";
 import { getRegion, getTimeZone } from "@/lib/locale";
@@ -54,6 +55,13 @@ export default async function ProfilePage() {
       />
 
       <StatsRow stats={stats} />
+
+      <section className="card" aria-labelledby="theme-heading">
+        <h2 id="theme-heading" className="card-title">
+          Theme
+        </h2>
+        <ThemePicker />
+      </section>
 
       <section className="card" id="region" aria-labelledby="region-heading">
         <h2 id="region-heading" className="card-title">
