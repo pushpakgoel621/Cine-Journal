@@ -86,6 +86,7 @@ export default async function DiscoverPage() {
           {spotlight.backdropUrl && (
             <Image src={spotlight.backdropUrl} alt="" fill priority sizes="100vw" className="spotlight-backdrop" />
           )}
+          {spotlight.posterUrl && <Image src={spotlight.posterUrl} alt="" fill sizes="100vw" className="hero-poster-art" />}
           <div className="spotlight-inner">
             <p className="eyebrow eyebrow-cyan">
               <Icon name="sparkle" size={14} /> Trending this week

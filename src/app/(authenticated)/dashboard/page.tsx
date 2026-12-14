@@ -115,6 +115,7 @@ export default async function DashboardPage() {
 
   const latestFilm = latest?.tmdbId != null ? films.get(latest.tmdbId) : undefined;
   const heroBackdrop = tmdbImage(latestFilm?.backdropPath, "w1280");
+  const heroPoster = tmdbImage(latestFilm?.posterPath, "w780");
 
   return (
     <div className="dashboard">
@@ -122,6 +123,7 @@ export default async function DashboardPage() {
 
       <section className={`hero ${heroBackdrop ? "has-backdrop" : ""}`} aria-labelledby="hero-heading">
         {heroBackdrop && <Image src={heroBackdrop} alt="" fill priority sizes="100vw" className="hero-backdrop" />}
+        {heroPoster && <Image src={heroPoster} alt="" fill sizes="100vw" className="hero-poster-art" />}
         <div className="hero-inner">
           <div className="hero-copy">
             <p className="eyebrow">

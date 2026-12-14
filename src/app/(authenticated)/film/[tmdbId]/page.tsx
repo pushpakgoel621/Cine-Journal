@@ -87,6 +87,7 @@ export default async function FilmPage({ params }: Props) {
     <article className="film-page">
       <header className={`film-hero ${backdrop ? "has-backdrop" : ""}`}>
         {backdrop && <Image src={backdrop} alt="" fill priority sizes="100vw" className="film-hero-backdrop" />}
+        {posterUrl && <Image src={posterUrl} alt="" fill sizes="100vw" className="hero-poster-art" />}
         <div className="film-hero-inner">
           <div className="film-hero-poster poster">
             <Poster src={posterUrl ?? entries[0]?.posterUrl ?? null} title={film.title} sizes="(max-width: 768px) 40vw, 260px" priority />
