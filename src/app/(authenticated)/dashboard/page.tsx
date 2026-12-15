@@ -5,13 +5,14 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getUserStats } from "@/lib/stats";
 import { getFilmMap, filmFor, filmMinutes, filmProviders } from "@/lib/films";
-import { tmdbImage } from "@/lib/tmdb";
+import { getTitleList, tmdbImage } from "@/lib/tmdb";
 import { getRegion, getTimeZone } from "@/lib/locale";
 import { readPreferences } from "@/lib/preferences";
 import { dayKey, formatDate, monthName, startOfMonth, startOfYear, zonedParts } from "@/lib/dates";
 import { toDTO } from "@/lib/dto";
-import { HALL_OF_FAME_MIN_RATING, titleHref } from "@/lib/constants";
+import { HALL_OF_FAME_MIN_RATING, titleHref, titleKey } from "@/lib/constants";
 import Poster from "@/components/Poster";
+import PosterMarquee, { type MarqueeItem } from "@/components/PosterMarquee";
 import StatsRow from "@/components/StatsRow";
 import Icon from "@/components/Icon";
 import { Stars } from "@/components/StarRating";
@@ -19,8 +20,6 @@ import {
   FilmBackfill,
   LogFilmButton,
   MarkSeenButton,
-  TonightsPick,
-  type PickCandidate,
 } from "@/components/dashboard/DashboardActions";
 
 export const metadata: Metadata = { title: "Home" };
@@ -94,14 +93,34 @@ export default async function DashboardPage() {
   const comingSoon = watchlistCards
     .filter((c) => c.film?.releaseDate && c.film.releaseDate > todayKey)
     .sort((a, b) => a.film!.releaseDate!.localeCompare(b.film!.releaseDate!));
-  const pickCandidates: PickCandidate[] = released.map(({ log, year, runtime, backdropUrl, overview, stream }) => ({
-    log,
-    year,
-    runtime,
-    backdropUrl,
-    overview,
-    stream,
-  }));
+  // A continuous reel: up next, then favourites, then this month. Topped up with
+  // what's trending so it always fills the screen, even for a new account.
+  const reelSeen = new Set<string>();
+  const reel: MarqueeItem[] = [];
+  const addReel = (
+    log: { tmdbId: number | null; mediaType: "movie" | "tv"; title: string; posterUrl: string | null },
+    meta?: string
+  ) => {
+    if (log.tmdbId == null || !log.posterUrl) return;
+    const key = titleKey(log.mediaType, log.tmdbId);
+    if (reelSeen.has(key)) return;
+    reelSeen.add(key);
+    reel.push({ key, href: titleHref(log.mediaType, log.tmdbId), title: log.title, posterUrl: log.posterUrl, meta });
+  };
+  for (const c of released) addReel(c.log, "On your watchlist");
+  for (const l of hallOfFame) addReel(l, "Hall of Fame");
+  for (const l of [...thisMonth].reverse()) addReel(l, "Watched this month");
+  let reelIsTrending = false;
+  if (reel.length < 14) {
+    const trending = await getTitleList("trending", "movie", region).catch(() => null);
+    for (const m of trending?.results ?? []) {
+      const key = titleKey(m.mediaType, m.tmdbId);
+      if (!m.posterUrl || reelSeen.has(key)) continue;
+      reelSeen.add(key);
+      reel.push({ key, href: titleHref(m.mediaType, m.tmdbId), title: m.title, posterUrl: m.posterUrl, meta: "Trending" });
+    }
+    reelIsTrending = true;
+  }
 
   // The year so far.
   const yearMinutes = yearLogs.reduce((sum, l) => {
@@ -160,11 +179,20 @@ export default async function DashboardPage() {
               </Link>
             </div>
           </div>
-          {pickCandidates.length > 0 && (
-            <TonightsPick candidates={pickCandidates} seed={day + month * 31} />
-          )}
         </div>
       </section>
+
+      {reel.length > 0 && (
+        <section className="section reel" aria-labelledby="reel-heading">
+          <div className="section-heading">
+            <h2 id="reel-heading">{reelIsTrending && released.length === 0 ? "Trending now" : "Your reel"}</h2>
+            <Link href="/discover" className="section-link">
+              Discover <Icon name="chevronRight" size={16} />
+            </Link>
+          </div>
+          <PosterMarquee items={reel.slice(0, 40)} label="Films and series for you" size="lg" />
+        </section>
+      )}
 
       {isNewUser ? (
         <section className="welcome-card">
