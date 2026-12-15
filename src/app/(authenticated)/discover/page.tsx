@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -27,6 +26,7 @@ import {
   titleKey,
   type MediaType,
 } from "@/lib/constants";
+import HeroCarousel, { type HeroSlide } from "@/components/HeroCarousel";
 import Poster from "@/components/Poster";
 import Icon from "@/components/Icon";
 import QuickAddButton from "@/components/discover/QuickAddButton";
@@ -205,6 +205,22 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
 
   const trending = rails.find((r) => r.kind === "trending")?.items ?? [];
   const spotlight = trending.find((m) => m.backdropUrl && states.get(titleKey(m.mediaType, m.tmdbId)) !== "watched") ?? trending[0];
+  const heroSlides: HeroSlide[] = [
+    ...(spotlight ? [spotlight] : []),
+    ...trending.filter((m) => m !== spotlight && m.backdropUrl && states.get(titleKey(m.mediaType, m.tmdbId)) !== "watched"),
+  ]
+    .filter((m) => m.backdropUrl)
+    .slice(0, 6)
+    .map((m) => ({
+      key: titleKey(m.mediaType, m.tmdbId),
+      title: m.title,
+      href: titleHref(m.mediaType, m.tmdbId),
+      backdropUrl: m.backdropUrl,
+      posterUrl: m.posterUrl?.replace("/w342/", "/w780/") ?? null,
+      eyebrow: "Trending this week",
+      meta: [m.year, m.genres.slice(0, 3).join(" · ")].filter(Boolean).join("  ·  "),
+      overview: m.overview,
+    }));
   const nothing = shown.length === 0;
   const sectionTitle = filtering ? "Matches" : list ? LIST_LABELS[list] : "";
 
@@ -213,30 +229,7 @@ export default async function DiscoverPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="discover">
-      {spotlight && !browsing && (
-        <section className="spotlight" aria-labelledby="spotlight-heading">
-          {spotlight.backdropUrl && (
-            <Image src={spotlight.backdropUrl} alt="" fill priority sizes="100vw" className="spotlight-backdrop" />
-          )}
-          {spotlight.posterUrl && <Image src={spotlight.posterUrl} alt="" fill sizes="100vw" className="hero-poster-art" />}
-          <div className="spotlight-inner">
-            <p className="eyebrow eyebrow-cyan">
-              <Icon name="sparkle" size={14} /> Trending this week
-            </p>
-            <h1 id="spotlight-heading" className="spotlight-title">
-              {spotlight.title}
-            </h1>
-            <p className="spotlight-meta">{[spotlight.year, spotlight.genres.slice(0, 3).join(" · ")].filter(Boolean).join("  ·  ")}</p>
-            {spotlight.overview && <p className="spotlight-overview">{spotlight.overview}</p>}
-            <div className="hero-actions">
-              <Link href={titleHref(spotlight.mediaType, spotlight.tmdbId)} className="btn btn-primary">
-                <Icon name="play" size={18} />
-                Details &amp; trailer
-              </Link>
-            </div>
-          </div>
-        </section>
-      )}
+      {heroSlides.length > 0 && !browsing && <HeroCarousel slides={heroSlides} label="title" titleAsH1 />}
 
       {browsing && (
         <header className="page-header">

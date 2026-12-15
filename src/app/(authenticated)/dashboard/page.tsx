@@ -12,6 +12,7 @@ import { dayKey, formatDate, monthName, startOfMonth, startOfYear, zonedParts } 
 import { toDTO } from "@/lib/dto";
 import { HALL_OF_FAME_MIN_RATING, titleHref, titleKey } from "@/lib/constants";
 import Poster from "@/components/Poster";
+import { RotatingBackdrop, type HeroSlide } from "@/components/HeroCarousel";
 import PosterMarquee, { type MarqueeItem } from "@/components/PosterMarquee";
 import StatsRow from "@/components/StatsRow";
 import Icon from "@/components/Icon";
@@ -110,9 +111,9 @@ export default async function DashboardPage() {
   for (const c of released) addReel(c.log, "On your watchlist");
   for (const l of hallOfFame) addReel(l, "Hall of Fame");
   for (const l of [...thisMonth].reverse()) addReel(l, "Watched this month");
+  const trending = await getTitleList("trending", "movie", region).catch(() => null);
   let reelIsTrending = false;
   if (reel.length < 14) {
-    const trending = await getTitleList("trending", "movie", region).catch(() => null);
     for (const m of trending?.results ?? []) {
       const key = titleKey(m.mediaType, m.tmdbId);
       if (!m.posterUrl || reelSeen.has(key)) continue;
@@ -135,13 +136,53 @@ export default async function DashboardPage() {
   const heroBackdrop = tmdbImage(latestFilm?.backdropPath, "w1280");
   const heroPoster = tmdbImage(latestFilm?.posterPath, "w780");
 
+  // Backdrops that rotate behind the greeting: your latest watch, your watchlist, then what's trending.
+  const heroSlides: HeroSlide[] = [];
+  const heroSeen = new Set<string>();
+  const addSlide = (s: HeroSlide) => {
+    if (!s.backdropUrl || heroSeen.has(s.key)) return;
+    heroSeen.add(s.key);
+    heroSlides.push(s);
+  };
+  if (latest?.tmdbId != null) {
+    addSlide({
+      key: titleKey(latest.mediaType, latest.tmdbId),
+      title: latest.title,
+      href: titleHref(latest.mediaType, latest.tmdbId),
+      backdropUrl: heroBackdrop,
+      posterUrl: heroPoster,
+      meta: "last watched",
+    });
+  }
+  for (const c of released.slice(0, 5)) {
+    if (c.log.tmdbId == null) continue;
+    const f = c.film;
+    addSlide({
+      key: titleKey(c.log.mediaType, c.log.tmdbId),
+      title: c.log.title,
+      href: titleHref(c.log.mediaType, c.log.tmdbId),
+      backdropUrl: c.backdropUrl,
+      posterUrl: tmdbImage(f?.posterPath, "w780"),
+      meta: "on your watchlist",
+    });
+  }
+  for (const m of (trending?.results ?? []).slice(0, 8)) {
+    addSlide({
+      key: titleKey(m.mediaType, m.tmdbId),
+      title: m.title,
+      href: titleHref(m.mediaType, m.tmdbId),
+      backdropUrl: m.backdropUrl,
+      posterUrl: m.posterUrl?.replace("/w342/", "/w780/") ?? null,
+      meta: "trending",
+    });
+  }
+
   return (
     <div className="dashboard">
       {Number(missingFilms[0]?.count ?? 0) > 0 && <FilmBackfill />}
 
-      <section className={`hero ${heroBackdrop ? "has-backdrop" : ""}`} aria-labelledby="hero-heading">
-        {heroBackdrop && <Image src={heroBackdrop} alt="" fill priority sizes="100vw" className="hero-backdrop" />}
-        {heroPoster && <Image src={heroPoster} alt="" fill sizes="100vw" className="hero-poster-art" />}
+      <section className={`hero ${heroSlides.length ? "has-backdrop" : ""}`} aria-labelledby="hero-heading">
+        <RotatingBackdrop slides={heroSlides.slice(0, 8)} caption="Now showing" />
         <div className="hero-inner">
           <div className="hero-copy">
             <p className="eyebrow">

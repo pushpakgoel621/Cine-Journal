@@ -3,6 +3,7 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import Icon, { type IconName } from "@/components/Icon";
+import { RotatingBackdrop, type HeroSlide } from "@/components/HeroCarousel";
 import PosterMarquee, { type MarqueeItem } from "@/components/PosterMarquee";
 import { getTitleList, type ListMovie, type TitlePage } from "@/lib/tmdb";
 import { getRegion } from "@/lib/locale";
@@ -65,7 +66,17 @@ export default async function HomePage() {
   ]);
 
   const spotlight = trendingMovies.results.find((m) => m.backdropUrl && m.overview);
-  const stageBg = trendingMovies.results.find((m) => m.backdropUrl)?.backdropUrl ?? null;
+  const heroSlides: HeroSlide[] = trendingMovies.results
+    .filter((m) => m.backdropUrl)
+    .slice(0, 7)
+    .map((m) => ({
+      key: titleKey(m.mediaType, m.tmdbId),
+      title: m.title,
+      href: "/signup",
+      backdropUrl: m.backdropUrl,
+      posterUrl: m.posterUrl?.replace("/w342/", "/w780/") ?? null,
+      meta: [m.year, m.voteAverage ? `★ ${m.voteAverage}` : null].filter(Boolean).join(" · "),
+    }));
 
   const rails = [
     { title: "In cinemas now", blurb: "What's playing near you this week.", items: withPoster(inCinemas), reverse: false },
@@ -77,7 +88,7 @@ export default async function HomePage() {
   return (
     <main id="main" className="landing">
       <section className="landing-stage">
-        {stageBg && <Image src={stageBg} alt="" fill priority sizes="100vw" className="landing-stage-bg" />}
+        <RotatingBackdrop slides={heroSlides} caption="Trending now" captionPosition="top" />
         <div className="landing-hero">
           <p className="eyebrow eyebrow-cyan">Now showing</p>
           <h1 className="landing-title">
