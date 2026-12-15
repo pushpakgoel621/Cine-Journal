@@ -75,7 +75,7 @@ export default function AddFilmsDialog({
   // A film from search: reuse your entry for it if there is one, else put it on the watchlist.
   const addFromSearch = (movie: TMDbSearchResult) =>
     run(`tmdb-${movie.id}`, movie.title, async () => {
-      const found = await fetch(`/api/watchlogs?tmdbId=${movie.id}&limit=1`);
+      const found = await fetch(`/api/watchlogs?tmdbId=${movie.id}&mediaType=${movie.mediaType}&limit=1`);
       if (!found.ok) throw new Error();
       let entry: WatchLogDTO | undefined = (await found.json()).data[0];
       if (!entry) {
@@ -84,6 +84,7 @@ export default function AddFilmsDialog({
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             tmdbId: movie.id,
+            mediaType: movie.mediaType,
             title: movie.title,
             posterUrl: movie.posterUrl,
             genres: movie.genres,
@@ -100,7 +101,7 @@ export default function AddFilmsDialog({
     <Modal title="Add films" onClose={onClose} size="md">
       <div className="add-films">
         <div>
-          <MovieSearch onSelect={addFromSearch} label="Search any film" noResultsHint="No matches." />
+          <MovieSearch onSelect={addFromSearch} label="Search any film or series" noResultsHint="No matches." />
           <p className="form-hint">A film you haven&apos;t logged is also added to your watchlist.</p>
         </div>
 

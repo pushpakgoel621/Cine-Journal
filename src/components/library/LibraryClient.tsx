@@ -27,12 +27,13 @@ const ORDER_LABELS: Record<SortField, { desc: string; asc: string }> = {
   title: { asc: "A to Z", desc: "Z to A" },
 };
 
-const FILTER_KEYS = ["q", "status", "genre", "emotion", "platform"] as const;
+const FILTER_KEYS = ["q", "status", "type", "genre", "emotion", "platform"] as const;
 type FilterKey = (typeof FILTER_KEYS)[number];
 
 const FILTER_NAMES: Record<FilterKey, string> = {
   q: "Title",
   status: "Status",
+  type: "Type",
   genre: "Genre",
   emotion: "Feeling",
   platform: "Where",
@@ -40,6 +41,7 @@ const FILTER_NAMES: Record<FilterKey, string> = {
 
 const emptyWatchlistEntry: WatchLogFormData = {
   tmdbId: null,
+  mediaType: "movie",
   title: "",
   posterUrl: null,
   genres: [],
@@ -86,6 +88,7 @@ export default function LibraryClient({
     return {
       q: get("q"),
       status: isWatchlist ? "TO_WATCH" : get("status"),
+      type: get("type"),
       genre: get("genre"),
       emotion: get("emotion"),
       platform: get("platform"),
@@ -244,7 +247,11 @@ export default function LibraryClient({
   const visibleLogs = page && !isLoading ? page.logs.filter((l) => !hiddenIds.has(l.id)) : [];
   const total = page && !isLoading ? page.total - hiddenIds.size : 0;
   const filterLabel = (key: FilterKey) =>
-    key === "status" ? (filters.status === "WATCHED" ? "Watched" : "To watch") : filters[key];
+    key === "status"
+      ? filters.status === "WATCHED" ? "Watched" : "To watch"
+      : key === "type"
+        ? filters.type === "tv" ? "Series" : "Movies"
+        : filters[key];
 
   return (
     <div className="library">
@@ -253,7 +260,7 @@ export default function LibraryClient({
           <p className="eyebrow">{isWatchlist ? "Up next" : "Everything you've logged"}</p>
           <h1>{isWatchlist ? "Watchlist" : "Library"}</h1>
           <p className="page-subtitle" aria-live="polite">
-            {isLoading ? "Loading…" : `${total} ${total === 1 ? "film" : "films"}${activeFilters.length ? " match" : ""}`}
+            {isLoading ? "Loading…" : `${total} ${total === 1 ? "title" : "titles"}${activeFilters.length ? " match" : ""}`}
           </p>
         </div>
         <div className="library-toolbar">
@@ -296,6 +303,14 @@ export default function LibraryClient({
               </select>
             </div>
           )}
+          <div className="filter-group">
+            <label htmlFor="f-type">Type</label>
+            <select id="f-type" className="form-select" value={filters.type} onChange={(e) => setParams({ type: e.target.value || null })}>
+              <option value="">Movies &amp; series</option>
+              <option value="movie">Movies</option>
+              <option value="tv">Series</option>
+            </select>
+          </div>
           <div className="filter-group">
             <label htmlFor="f-genre">Genre</label>
             <select id="f-genre" className="form-select" value={filters.genre} onChange={(e) => setParams({ genre: e.target.value || null })}>

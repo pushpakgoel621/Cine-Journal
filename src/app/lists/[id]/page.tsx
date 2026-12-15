@@ -23,7 +23,7 @@ async function getVisibleCollection(id: string) {
           // Only what's safe to show anyone: no review text.
           select: {
             watchLog: {
-              select: { id: true, tmdbId: true, title: true, posterUrl: true, genre: true, genres: true, rating: true, watchStatus: true, watchedAt: true },
+              select: { id: true, tmdbId: true, mediaType: true, title: true, posterUrl: true, genre: true, genres: true, rating: true, watchStatus: true, watchedAt: true },
             },
           },
         },

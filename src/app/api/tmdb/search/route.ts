@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { searchMovies } from "@/lib/tmdb";
+import { searchTitles } from "@/lib/tmdb";
 import { jsonError, requireUserId } from "@/lib/api";
 
 // Signed-in users only, so the TMDb API key's quota can't be used by anyone on the internet.
@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const results = await searchMovies(query);
+    const results = await searchTitles(query);
     return NextResponse.json({ results });
   } catch (error) {
     console.error("TMDb search error:", error);

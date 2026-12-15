@@ -7,7 +7,7 @@ import type { TMDbSearchResult } from "@/lib/tmdb";
 
 export default function MovieSearch({
   onSelect,
-  label = "Find a film",
+  label = "Find a film or series",
   hideLabel = false,
   placeholder = "Search by title…",
   className = "",
@@ -138,7 +138,7 @@ export default function MovieSearch({
         <ul className="movie-search-dropdown" role="listbox" id={listId}>
           {results.map((movie, index) => (
             <li
-              key={movie.id}
+              key={`${movie.mediaType}-${movie.id}`}
               id={`${listId}-${index}`}
               className={`movie-search-item ${index === activeIndex ? "is-active" : ""}`}
               onClick={() => handleSelect(movie)}
@@ -156,7 +156,9 @@ export default function MovieSearch({
               <div className="movie-search-info">
                 <span className="movie-search-title">{movie.title}</span>
                 <span className="movie-search-meta">
-                  {[movie.year, movie.genres.slice(0, 2).join(" · ")].filter(Boolean).join(" — ")}
+                  {[movie.mediaType === "tv" ? "Series" : null, movie.year, movie.genres.slice(0, 2).join(" · ")]
+                    .filter(Boolean)
+                    .join(" — ")}
                 </span>
               </div>
             </li>

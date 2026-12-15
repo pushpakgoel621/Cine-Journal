@@ -708,7 +708,9 @@ img.poster-img { position: absolute; inset: 0; width: 100%; height: 100%; }
   border-radius: var(--radius);
   background: linear-gradient(160deg, var(--surface-2), var(--surface));
   transform: rotateY(180deg);
+  cursor: pointer;
 }
+.movie-card-back:focus-visible { outline: 2px solid var(--violet); outline-offset: -2px; }
 .movie-card-back-title { font-size: 1.4rem; }
 .movie-card-details { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; }
 .movie-card-details div { display: flex; gap: 6px; }
@@ -1772,3 +1774,20 @@ a.diary-entry:hover { color: var(--text); border-color: var(--border-strong); ba
   .film-hero-poster { display: none; }
   .hero-inner { gap: 20px; }
 }
+
+/* Discover: browse tabs, filters and result grid */
+.discover-tabs { margin: 8px 0 16px; }
+.discover-tabs .chip { padding: 0 14px; }
+.discover-tabs .chip.is-active { background: var(--grad); border-color: transparent; color: #fff; font-weight: 600; }
+.discover-tabs-sep { width: 1px; align-self: stretch; margin: 4px 6px; background: var(--border-strong); }
+.discover-filters { align-items: end; }
+.discover-filters .filter-actions { flex-direction: row; align-items: center; gap: 8px; }
+.title-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 22px 18px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.pager { display: flex; justify-content: space-between; margin-top: 28px; }

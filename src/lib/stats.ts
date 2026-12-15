@@ -35,9 +35,9 @@ export async function getUserStats(userId: string, timeZone = "UTC"): Promise<Us
       where: { userId, watchStatus: "WATCHED", watchedAt: { gte: monthStart } },
     }),
     prisma.$queryRaw<{ minutes: bigint | null }[]>`
-      SELECT SUM(f."runtime") AS minutes
+      SELECT SUM(f."runtime" * CASE WHEN f."mediaType" = 'tv' THEN COALESCE(f."episodes", 1) ELSE 1 END) AS minutes
       FROM "watch_logs" w
-      JOIN "films" f ON f."tmdbId" = w."tmdbId"
+      JOIN "films" f ON f."tmdbId" = w."tmdbId" AND f."mediaType" = w."mediaType"
       WHERE w."userId" = ${userId} AND w."watchStatus" = 'WATCHED'`,
     // Only the last year matters for a streak.
     prisma.watchLog.findMany({

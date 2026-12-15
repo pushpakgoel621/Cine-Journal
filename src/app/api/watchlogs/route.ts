@@ -31,6 +31,8 @@ export async function GET(request: NextRequest) {
   if (platform) where.platform = platform;
   const tmdbId = Number(params.get("tmdbId"));
   if (Number.isInteger(tmdbId) && tmdbId > 0) where.tmdbId = tmdbId;
+  const mediaType = params.get("mediaType") ?? params.get("type");
+  if (mediaType === "movie" || mediaType === "tv") where.mediaType = mediaType;
   const q = params.get("q")?.trim();
   if (q) where.title = { contains: q, mode: "insensitive" };
 
@@ -72,12 +74,12 @@ export async function POST(request: NextRequest) {
 
   if (data.tmdbId != null) {
     const earlier = await prisma.watchLog.findMany({
-      where: { userId, tmdbId: data.tmdbId },
+      where: { userId, tmdbId: data.tmdbId, mediaType: data.mediaType },
       select: { watchStatus: true },
     });
     // One watchlist entry per film is enough.
     if (!isWatched && earlier.some((l) => l.watchStatus === "TO_WATCH")) {
-      return jsonError("That film is already on your watchlist", 409);
+      return jsonError("That title is already on your watchlist", 409);
     }
     // Logging a film you've logged before counts as a rewatch.
     if (isWatched && earlier.some((l) => l.watchStatus === "WATCHED")) data.rewatch = true;
@@ -95,8 +97,8 @@ export async function POST(request: NextRequest) {
       },
     });
     // Cache the film's details (backdrop, runtime, cast…) without holding up the response.
-    const tmdbId = watchLog.tmdbId;
-    if (tmdbId != null) after(() => ensureFilm(tmdbId).catch(() => null));
+    const { tmdbId, mediaType } = watchLog;
+    if (tmdbId != null) after(() => ensureFilm(tmdbId, mediaType).catch(() => null));
     return NextResponse.json(watchLog, { status: 201 });
   } catch (error) {
     console.error("Failed to create watch log:", error);

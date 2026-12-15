@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/db";
-import { getFilmMap } from "@/lib/films";
+import { filmFor, filmMinutes, getFilmMap } from "@/lib/films";
+import type { MediaType } from "@/lib/constants";
 import { startOfYear, zonedParts } from "@/lib/dates";
 
 export interface RecapFilm {
   id: string;
   tmdbId: number | null;
+  mediaType: MediaType;
   title: string;
   posterUrl: string | null;
   rating: number | null;
@@ -49,7 +51,7 @@ export async function getRecap(userId: string, year: number, timeZone: string): 
     },
     orderBy: { watchedAt: "asc" },
   });
-  const films = await getFilmMap(logs.map((l) => l.tmdbId));
+  const films = await getFilmMap(logs);
 
   const byMonth = Array.from({ length: 12 }, () => 0);
   const genres = new Map<string, number>();
@@ -62,6 +64,7 @@ export async function getRecap(userId: string, year: number, timeZone: string): 
   const asFilm = (l: (typeof logs)[number]): RecapFilm => ({
     id: l.id,
     tmdbId: l.tmdbId,
+    mediaType: l.mediaType,
     title: l.title,
     posterUrl: l.posterUrl,
     rating: l.rating,
@@ -72,11 +75,11 @@ export async function getRecap(userId: string, year: number, timeZone: string): 
     for (const g of l.genres) bump(genres, g);
     for (const e of l.emotions) bump(feelings, e);
     if (l.platform) bump(platforms, l.platform);
-    const film = l.tmdbId != null ? films.get(l.tmdbId) : undefined;
+    const film = filmFor(films, l);
     if (film) {
-      minutes += film.runtime ?? 0;
+      minutes += filmMinutes(film);
       if (!l.rewatch) for (const d of film.directors) bump(directors, d);
-      if (film.runtime && (!longest || film.runtime > longest.runtime)) {
+      if (film.mediaType === "movie" && film.runtime && (!longest || film.runtime > longest.runtime)) {
         longest = { ...asFilm(l), runtime: film.runtime };
       }
     }

@@ -53,8 +53,10 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   }
 
   const updated = await prisma.watchLog.update({ where: { id }, data: update });
-  const tmdbId = updated.tmdbId;
-  if (tmdbId != null && tmdbId !== existing.tmdbId) after(() => ensureFilm(tmdbId).catch(() => null));
+  const { tmdbId, mediaType } = updated;
+  if (tmdbId != null && (tmdbId !== existing.tmdbId || mediaType !== existing.mediaType)) {
+    after(() => ensureFilm(tmdbId, mediaType).catch(() => null));
+  }
   return NextResponse.json(updated);
 }
 

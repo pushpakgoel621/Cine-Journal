@@ -6,6 +6,7 @@ export function toDTO(log: WatchLog): WatchLogDTO {
   return {
     id: log.id,
     tmdbId: log.tmdbId,
+    mediaType: log.mediaType,
     title: log.title,
     posterUrl: log.posterUrl,
     genre: log.genre,

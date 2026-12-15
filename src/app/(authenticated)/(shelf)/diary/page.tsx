@@ -8,6 +8,7 @@ import Poster from "@/components/Poster";
 import Icon from "@/components/Icon";
 import { Stars } from "@/components/StarRating";
 import { LogFilmButton } from "@/components/dashboard/DashboardActions";
+import { titleHref } from "@/lib/constants";
 
 export const metadata: Metadata = { title: "Diary" };
 
@@ -123,7 +124,7 @@ export default async function DiaryPage({ searchParams }: Props) {
                   <span className="calendar-day">{day}</span>
                   {first && (
                     <Link
-                      href={first.tmdbId != null ? `/film/${first.tmdbId}` : `/library?q=${encodeURIComponent(first.title)}`}
+                      href={first.tmdbId != null ? titleHref(first.mediaType, first.tmdbId) : `/library?q=${encodeURIComponent(first.title)}`}
                       className="calendar-poster poster"
                       aria-label={films.map((f) => f.title).join(", ")}
                     >
@@ -173,7 +174,7 @@ export default async function DiaryPage({ searchParams }: Props) {
               return (
                 <li key={log.id}>
                   {log.tmdbId != null ? (
-                    <Link href={`/film/${log.tmdbId}`} className="diary-entry">
+                    <Link href={titleHref(log.mediaType, log.tmdbId)} className="diary-entry">
                       {body}
                     </Link>
                   ) : (

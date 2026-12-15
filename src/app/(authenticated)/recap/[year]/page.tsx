@@ -8,6 +8,7 @@ import { monthName, zonedParts } from "@/lib/dates";
 import Poster from "@/components/Poster";
 import Icon from "@/components/Icon";
 import { Stars } from "@/components/StarRating";
+import { titleHref } from "@/lib/constants";
 
 type Props = { params: Promise<{ year: string }> };
 
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function FilmLink({ film, children, className }: { film: RecapFilm; children: React.ReactNode; className: string }) {
   return film.tmdbId != null ? (
-    <Link href={`/film/${film.tmdbId}`} className={className}>
+    <Link href={titleHref(film.mediaType, film.tmdbId)} className={className}>
       {children}
     </Link>
   ) : (

@@ -7,7 +7,7 @@ import Image from "next/image";
 import Poster from "@/components/Poster";
 import Icon from "@/components/Icon";
 import { useEntryDialog } from "@/components/logging/EntryDialogProvider";
-import { toFormData, type WatchLogDTO } from "@/lib/constants";
+import { toFormData, type WatchLogDTO, titleHref } from "@/lib/constants";
 
 export function LogFilmButton({
   label = "Log a film",
@@ -118,7 +118,7 @@ export function TonightsPick({ candidates, seed }: { candidates: PickCandidate[]
         <div className="pick-actions">
           <MarkSeenButton log={pick.log} label="Watched it" />
           {pick.log.tmdbId != null && (
-            <Link href={`/film/${pick.log.tmdbId}`} className="btn btn-secondary">
+            <Link href={titleHref(pick.log.mediaType, pick.log.tmdbId)} className="btn btn-secondary">
               Details
             </Link>
           )}

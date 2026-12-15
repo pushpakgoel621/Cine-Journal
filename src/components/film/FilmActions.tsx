@@ -6,10 +6,11 @@ import Modal from "@/components/Modal";
 import Icon from "@/components/Icon";
 import { useToast } from "@/components/Toast";
 import { useEntryDialog } from "@/components/logging/EntryDialogProvider";
-import { toFormData, type WatchLogDTO, type WatchLogFormData } from "@/lib/constants";
+import { toFormData, type MediaType, type WatchLogDTO, type WatchLogFormData } from "@/lib/constants";
 
 export interface FilmSummary {
   tmdbId: number;
+  mediaType: MediaType;
   title: string;
   posterUrl: string | null;
   genres: string[];
@@ -18,6 +19,7 @@ export interface FilmSummary {
 function newEntry(film: FilmSummary, watchStatus: "WATCHED" | "TO_WATCH", rewatch = false): WatchLogFormData {
   return {
     tmdbId: film.tmdbId,
+    mediaType: film.mediaType,
     title: film.title,
     posterUrl: film.posterUrl,
     genres: film.genres,

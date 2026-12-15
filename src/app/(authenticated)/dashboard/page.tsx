@@ -4,13 +4,13 @@ import Image from "next/image";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getUserStats } from "@/lib/stats";
-import { getFilmMap, filmProviders } from "@/lib/films";
+import { getFilmMap, filmFor, filmMinutes, filmProviders } from "@/lib/films";
 import { tmdbImage } from "@/lib/tmdb";
 import { getRegion, getTimeZone } from "@/lib/locale";
 import { readPreferences } from "@/lib/preferences";
 import { dayKey, formatDate, monthName, startOfMonth, startOfYear, zonedParts } from "@/lib/dates";
 import { toDTO } from "@/lib/dto";
-import { HALL_OF_FAME_MIN_RATING } from "@/lib/constants";
+import { HALL_OF_FAME_MIN_RATING, titleHref } from "@/lib/constants";
 import Poster from "@/components/Poster";
 import StatsRow from "@/components/StatsRow";
 import Icon from "@/components/Icon";
@@ -60,21 +60,17 @@ export default async function DashboardPage() {
     }),
     prisma.watchLog.findMany({
       where: { userId, watchStatus: "WATCHED", watchedAt: { gte: yearStart } },
-      select: { tmdbId: true, genres: true },
+      select: { tmdbId: true, mediaType: true, genres: true },
     }),
     prisma.$queryRaw<{ count: bigint }[]>`
       SELECT COUNT(*) AS count FROM "watch_logs" w
-      LEFT JOIN "films" f ON f."tmdbId" = w."tmdbId"
+      LEFT JOIN "films" f ON f."tmdbId" = w."tmdbId" AND f."mediaType" = w."mediaType"
       WHERE w."userId" = ${userId} AND w."tmdbId" IS NOT NULL AND f."tmdbId" IS NULL`,
     getUserStats(userId, timeZone),
   ]);
 
   const region = await getRegion(readPreferences(user?.preferences).region);
-  const films = await getFilmMap([
-    latest?.tmdbId ?? null,
-    ...watchlist.map((l) => l.tmdbId),
-    ...yearLogs.map((l) => l.tmdbId),
-  ]);
+  const films = await getFilmMap([...(latest ? [latest] : []), ...watchlist, ...yearLogs]);
 
   const firstName = user?.displayName.split(" ")[0] ?? "cinephile";
   const isNewUser = stats.totalWatched === 0 && watchlist.length === 0;
@@ -82,7 +78,7 @@ export default async function DashboardPage() {
 
   // Watchlist films with details, for Tonight's Pick, Up Next and Coming Soon.
   const watchlistCards = watchlist.map((log) => {
-    const film = log.tmdbId != null ? films.get(log.tmdbId) : undefined;
+    const film = filmFor(films, log);
     const providers = film ? filmProviders(film, region) : null;
     return {
       log: toDTO(log),
@@ -108,12 +104,15 @@ export default async function DashboardPage() {
   }));
 
   // The year so far.
-  const yearMinutes = yearLogs.reduce((sum, l) => sum + (l.tmdbId != null ? films.get(l.tmdbId)?.runtime ?? 0 : 0), 0);
+  const yearMinutes = yearLogs.reduce((sum, l) => {
+    const film = filmFor(films, l);
+    return sum + (film ? filmMinutes(film) : 0);
+  }, 0);
   const genreCounts = new Map<string, number>();
   for (const l of yearLogs) for (const g of l.genres) genreCounts.set(g, (genreCounts.get(g) ?? 0) + 1);
   const yearTopGenre = [...genreCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0];
 
-  const latestFilm = latest?.tmdbId != null ? films.get(latest.tmdbId) : undefined;
+  const latestFilm = latest ? filmFor(films, latest) : undefined;
   const heroBackdrop = tmdbImage(latestFilm?.backdropPath, "w1280");
   const heroPoster = tmdbImage(latestFilm?.posterPath, "w780");
 
@@ -136,7 +135,7 @@ export default async function DashboardPage() {
               <p className="hero-sub">
                 Last up on your screen:{" "}
                 {latest.tmdbId != null ? (
-                  <Link href={`/film/${latest.tmdbId}`} className="hero-film-link">
+                  <Link href={titleHref(latest.mediaType, latest.tmdbId)} className="hero-film-link">
                     {latest.title}
                   </Link>
                 ) : (
@@ -212,7 +211,7 @@ export default async function DashboardPage() {
                       <div className="rail-overlay">
                         <MarkSeenButton log={log} className="btn btn-primary btn-sm" label="Seen it" />
                         {log.tmdbId != null && (
-                          <Link href={`/film/${log.tmdbId}`} className="btn btn-secondary btn-sm">
+                          <Link href={titleHref(log.mediaType, log.tmdbId)} className="btn btn-secondary btn-sm">
                             Details
                           </Link>
                         )}
@@ -247,7 +246,7 @@ export default async function DashboardPage() {
                   );
                   return (
                     <li key={log.id}>
-                      <Link href={`/film/${film!.tmdbId}`} className="soon-item">
+                      <Link href={titleHref(film!.mediaType, film!.tmdbId)} className="soon-item">
                         <span className="soon-thumb poster">
                           <Poster src={log.posterUrl} title={log.title} sizes="48px" />
                         </span>
@@ -296,7 +295,7 @@ export default async function DashboardPage() {
                     return (
                       <li key={log.id} className="ranked-item">
                         {log.tmdbId != null ? (
-                          <Link href={`/film/${log.tmdbId}`} className="ranked-link">
+                          <Link href={titleHref(log.mediaType, log.tmdbId)} className="ranked-link">
                             {inner}
                           </Link>
                         ) : (

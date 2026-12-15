@@ -5,10 +5,12 @@ import Link from "next/link";
 import Poster from "@/components/Poster";
 import Icon from "@/components/Icon";
 import { Stars } from "@/components/StarRating";
+import { titleHref, type MediaType } from "@/lib/constants";
 
 export interface MovieCardData {
   id: string;
   tmdbId?: number | null;
+  mediaType?: MediaType;
   title: string;
   posterUrl: string | null;
   genre: string | null;
@@ -27,8 +29,9 @@ function formatDate(iso: string) {
 }
 
 /**
- * Poster card. Selecting the poster turns it over to show the journal details;
- * edit, add-to-list and delete sit on the front so they're easy to find.
+ * Poster card. Selecting the poster turns it over to show the journal details,
+ * and selecting the back turns it over again. Edit, add-to-list and delete sit
+ * on the front so they're easy to find.
  */
 export default function MovieCard({
   log,
@@ -88,7 +91,21 @@ export default function MovieCard({
           </div>
         </div>
 
-        <div className="movie-card-face movie-card-back" inert={!isFlipped}>
+        <div
+          className="movie-card-face movie-card-back"
+          inert={!isFlipped}
+          onClick={() => setIsFlipped(false)}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget) return;
+            if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
+              e.preventDefault();
+              setIsFlipped(false);
+            }
+          }}
+          role="button"
+          tabIndex={isFlipped ? 0 : -1}
+          aria-label={`${log.title}: turn back over`}
+        >
           <h3 className="movie-card-back-title">{log.title}</h3>
           {log.rating != null && <Stars rating={log.rating} />}
           <dl className="movie-card-details">
@@ -117,15 +134,15 @@ export default function MovieCard({
           {log.reviewText && <p className="movie-card-review">{log.reviewText}</p>}
           <div className="movie-card-back-actions">
             {log.tmdbId != null && (
-              <Link href={`/film/${log.tmdbId}`} className="btn btn-secondary btn-sm">
+              <Link
+                href={titleHref(log.mediaType, log.tmdbId)}
+                className="btn btn-secondary btn-sm"
+                onClick={(e) => e.stopPropagation()}
+              >
                 <Icon name="film" size={16} />
-                Film page
+                {log.mediaType === "tv" ? "Series page" : "Film page"}
               </Link>
             )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setIsFlipped(false)}>
-              <Icon name="flip" size={16} />
-              Back
-            </button>
           </div>
         </div>
       </div>

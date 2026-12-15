@@ -7,7 +7,7 @@ import Poster from "@/components/Poster";
 import Icon from "@/components/Icon";
 import { StarRatingInput } from "@/components/StarRating";
 import { useToast } from "@/components/Toast";
-import { GENRES, PLATFORMS, type WatchLogFormData, type WatchStatus } from "@/lib/constants";
+import { GENRES, PLATFORMS, type MediaType, type WatchLogFormData, type WatchStatus } from "@/lib/constants";
 import type { TMDbSearchResult } from "@/lib/tmdb";
 
 interface AddEntryFormProps {
@@ -39,6 +39,7 @@ export default function AddEntryForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [tmdbId, setTmdbId] = useState<number | null>(initialData?.tmdbId ?? null);
+  const [mediaType, setMediaType] = useState<MediaType>(initialData?.mediaType ?? "movie");
   const [title, setTitle] = useState(initialData?.title ?? "");
   const [year, setYear] = useState("");
   const [genres, setGenres] = useState<string[]>(initialData?.genres ?? []);
@@ -59,6 +60,7 @@ export default function AddEntryForm({
 
   const handleMovieSelect = (movie: TMDbSearchResult) => {
     setTmdbId(movie.id);
+    setMediaType(movie.mediaType);
     setTitle(movie.title);
     setYear(movie.year);
     setGenres(movie.genres);
@@ -68,6 +70,7 @@ export default function AddEntryForm({
 
   const clearMovie = () => {
     setTmdbId(null);
+    setMediaType("movie");
     setTitle("");
     setYear("");
     setGenres([]);
@@ -99,7 +102,7 @@ export default function AddEntryForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!hasMovie) {
-      addToast("Choose a film or type its title", "error");
+      addToast("Choose a film or series, or type its title", "error");
       return;
     }
 
@@ -110,6 +113,7 @@ export default function AddEntryForm({
 
     const body = {
       tmdbId,
+      mediaType,
       title: title.trim(),
       posterUrl,
       genres,
@@ -161,7 +165,7 @@ export default function AddEntryForm({
         type="text"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        placeholder="Film title"
+        placeholder="Title"
         className="form-input"
         maxLength={500}
       />
@@ -209,7 +213,7 @@ export default function AddEntryForm({
       )}
       {!isEditing && tmdbId !== null && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={clearMovie}>
-          Choose another film
+          Choose another title
         </button>
       )}
     </div>

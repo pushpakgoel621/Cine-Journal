@@ -46,6 +46,7 @@ export const config = {
     "/diary/:path*",
     "/discover/:path*",
     "/film/:path*",
+    "/series/:path*",
     "/recap/:path*",
     "/my-list/:path*",
     "/profile/:path*",

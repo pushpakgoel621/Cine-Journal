@@ -8,6 +8,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum MediaType {
+  movie
+  tv
+}
+
 enum WatchStatus {
   WATCHED
   TO_WATCH
@@ -108,6 +113,7 @@ model WatchLog {
   id          String      @id @default(cuid())
   userId      String
   tmdbId      Int?
+  mediaType   MediaType   @default(movie)
   title       String
   posterUrl   String?
   genre       String? // Primary genre (first of genres), kept for quick display
@@ -126,7 +132,7 @@ model WatchLog {
   items CollectionItem[]
 
   @@index([userId])
-  @@index([tmdbId])
+  @@index([tmdbId, mediaType])
   @@index([watchStatus])
   @@index([rating])
   @@index([genre])
@@ -137,21 +143,27 @@ model WatchLog {
 
 // Shared cache of TMDb film details, refreshed about once a week.
 model Film {
-  tmdbId       Int      @id
+  tmdbId       Int
+  mediaType    MediaType @default(movie)
   title        String
   releaseDate  String?
   year         Int?
-  runtime      Int?
+  runtime      Int? // Minutes; for a series, a typical episode
+  seasons      Int?
+  episodes     Int?
+  status       String?
+  language     String?
   overview     String?
   tagline      String?
   posterPath   String?
   backdropPath String?
   genres       String[] @default([])
-  directors    String[] @default([])
+  directors    String[] @default([]) // Creators, for a series
   cast         Json     @default("[]")
   trailerKey   String?
   providers    Json     @default("{}")
   fetchedAt    DateTime @default(now())
 
+  @@id([tmdbId, mediaType])
   @@map("films")
 }

@@ -24,6 +24,7 @@ const tag = z.string().trim().min(1).max(30);
 
 export const WatchLogCreateSchema = z.object({
   tmdbId: z.number().int().optional().nullable(),
+  mediaType: z.enum(["movie", "tv"]).default("movie"),
   title: z.string().trim().min(1, "Title is required").max(500),
   posterUrl: z.url({ protocol: /^https$/ }).optional().nullable(),
   genres: z.array(z.string().max(50)).max(10).default([]),
@@ -39,6 +40,7 @@ export const WatchLogCreateSchema = z.object({
 // No defaults on update, so fields that were left out stay unchanged.
 export const WatchLogUpdateSchema = z.object({
   tmdbId: z.number().int().optional().nullable(),
+  mediaType: z.enum(["movie", "tv"]).optional(),
   title: z.string().trim().min(1).max(500).optional(),
   posterUrl: z.url({ protocol: /^https$/ }).optional().nullable(),
   genres: z.array(z.string().max(50)).max(10).optional(),

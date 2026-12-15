@@ -35,6 +35,7 @@ export default function QuickAddButton({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           tmdbId: movie.tmdbId,
+          mediaType: movie.mediaType,
           title: movie.title,
           posterUrl: movie.posterUrl?.replace("/w342/", "/w500/") ?? null,
           genres: movie.genres,
